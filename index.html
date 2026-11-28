@@ -1,0 +1,2596 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Proxy's University Chat</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- PeerJS for Real Cross-Device & Cross-Tab WebRTC Audio/Video -->
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        mono: {
+                            black: '#000000',
+                            base: '#0A0A0A',
+                            surface: '#111111',
+                            elevated: '#171717',
+                            border: '#262626',
+                            borderStrong: '#404040',
+                            muted: '#737373',
+                            subtle: '#A3A3A3',
+                            white: '#FFFFFF'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #000000;
+            color: #FFFFFF;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0A0A0A;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #262626;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #404040;
+        }
+        .speaking-ring {
+            box-shadow: 0 0 0 2px #FFFFFF, 0 0 24px rgba(255, 255, 255, 0.28);
+            transition: box-shadow 0.15s ease;
+        }
+        .video-mirror {
+            transform: scaleX(-1);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col bg-mono-black text-mono-white selection:bg-white selection:text-black">
+
+    <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- ==================== 1. STARTUP SPLASH SCREEN ==================== -->
+    <section id="screen-splash" class="fixed inset-0 z-40 bg-mono-black flex flex-col items-center justify-center p-6 transition-opacity duration-300">
+        <div class="w-full max-w-md flex flex-col items-center text-center border border-mono-border bg-mono-base rounded-3xl p-8 sm:p-10">
+            <!-- Minimalist Monochrome Emblem -->
+            <div class="w-16 h-16 rounded-2xl border border-mono-white bg-mono-black flex items-center justify-center mb-6">
+                <i data-lucide="radio" class="w-8 h-8 text-mono-white"></i>
+            </div>
+
+            <div class="font-mono text-[11px] tracking-[0.25em] uppercase text-mono-subtle mb-2">
+                Proxy's University COMMUNICATIONS
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-mono-white mb-3">
+                Proxy's University Chat
+            </h1>
+            <p class="text-mono-subtle text-sm leading-relaxed mb-8">
+                Direct peer-to-peer voice & video rooms. Portable JSON identity, encrypted room locks, and continuous screen wake-lock protection.
+            </p>
+
+            <!-- Startup Progress / Enter CTA -->
+            <div id="splash-loader" class="w-full space-y-3">
+                <div class="h-1 w-full bg-mono-elevated rounded-full overflow-hidden">
+                    <div id="splash-progress" class="h-full bg-mono-white transition-all duration-300" style="width: 20%"></div>
+                </div>
+                <p id="splash-status" class="font-mono text-[11px] text-mono-muted uppercase tracking-wider">Initializing WebRTC Stack...</p>
+            </div>
+
+            <div id="splash-actions" class="hidden w-full space-y-2.5">
+                <button id="btn-splash-start" onclick="enterProfileSetup()" class="w-full py-3.5 px-6 rounded-2xl bg-mono-white hover:bg-neutral-200 text-mono-black font-bold text-sm tracking-wide uppercase transition flex items-center justify-center gap-2 cursor-pointer">
+                    <span>Get Started</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+                <button type="button" onclick="triggerJsonLoad()" class="w-full py-3 px-5 rounded-2xl bg-mono-surface hover:bg-mono-elevated text-mono-white border border-mono-borderStrong font-semibold text-xs tracking-wide uppercase transition flex items-center justify-center gap-2 cursor-pointer">
+                    <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                    <span>Load .json Backup</span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 2. PROFILE SETUP MENU (REAL IMAGE UPLOAD ONLY) ==================== -->
+    <section id="screen-profile" class="hidden min-h-screen flex-1 flex items-center justify-center p-4 sm:p-6 bg-mono-black">
+        <div class="w-full max-w-xl bg-mono-base border border-mono-border rounded-3xl overflow-hidden">
+            <!-- Top Bar -->
+            <div class="px-6 sm:px-8 py-5 border-b border-mono-border flex flex-wrap items-center justify-between gap-3 bg-mono-surface">
+                <div>
+                    <h2 class="text-lg font-bold tracking-tight text-mono-white">Identity Setup</h2>
+                    <p class="text-xs text-mono-subtle">Configure your profile or restore a saved .json backup</p>
+                </div>
+                <div>
+                    <button type="button" onclick="triggerJsonLoad()" class="px-3.5 py-2 rounded-xl bg-mono-black hover:bg-mono-elevated text-mono-white text-xs font-semibold flex items-center gap-2 border border-mono-borderStrong transition cursor-pointer">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        <span>Load .json Backup</span>
+                    </button>
+                    <input type="file" id="input-json-file" accept=".json,application/json" class="hidden" onchange="handleJsonFileUpload(event)">
+                </div>
+            </div>
+
+            <div class="p-6 sm:p-8 space-y-6">
+                <!-- Real Profile Image Upload Zone -->
+                <div>
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-mono-subtle mb-3">
+                        Profile Picture (Image Upload)
+                    </label>
+                    <div id="avatar-dropzone" ondragover="handleAvatarDragOver(event)" ondragleave="handleAvatarDragLeave(event)" ondrop="handleAvatarDrop(event)"
+                        class="p-4 rounded-2xl bg-mono-surface border border-dashed border-mono-borderStrong hover:border-mono-white transition flex flex-col sm:flex-row items-center gap-5">
+                        
+                        <!-- Square Image Preview -->
+                        <div id="profile-avatar-preview" class="w-24 h-24 rounded-2xl bg-mono-black border border-mono-borderStrong overflow-hidden flex items-center justify-center text-2xl font-bold text-mono-subtle shrink-0 select-none">
+                            <i data-lucide="user" class="w-9 h-9 text-mono-muted"></i>
+                        </div>
+
+                        <div class="flex-1 text-center sm:text-left space-y-2">
+                            <div class="text-sm font-semibold text-mono-white">Upload a Profile Image</div>
+                            <p class="text-xs text-mono-muted leading-relaxed">
+                                Drag & drop a PNG, JPG, or WebP image here, or browse from your device. Stored cleanly inside your .json profile.
+                            </p>
+                            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                                <label for="input-avatar-upload" class="px-3.5 py-1.5 rounded-xl bg-mono-white hover:bg-neutral-200 text-mono-black text-xs font-semibold cursor-pointer transition inline-flex items-center gap-1.5">
+                                    <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+                                    <span>Choose Image</span>
+                                </label>
+                                <button type="button" id="btn-remove-avatar" onclick="removeProfileImage()" class="hidden px-3 py-1.5 rounded-xl bg-mono-black hover:bg-mono-elevated text-mono-subtle hover:text-mono-white border border-mono-border text-xs font-medium transition cursor-pointer">
+                                    Remove
+                                </button>
+                                <input type="file" id="input-avatar-upload" accept="image/*" class="hidden" onchange="handleAvatarUpload(event)">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Display Name -->
+                <div>
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-mono-subtle mb-2">
+                        Display Name <span class="text-mono-white">*</span>
+                    </label>
+                    <input type="text" id="input-display-name" maxlength="32" placeholder="Enter your name..." oninput="updateProfilePreview()"
+                        class="w-full px-4 py-3 rounded-xl bg-mono-surface border border-mono-border focus:border-mono-white focus:outline-none text-mono-white placeholder-mono-muted text-sm transition">
+                </div>
+
+                <!-- Description / Tagline (Optional) -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="block font-mono text-[11px] uppercase tracking-wider text-mono-subtle">
+                            Description / Tagline <span class="text-mono-muted">(Optional)</span>
+                        </label>
+                        <span id="tagline-counter" class="font-mono text-[11px] text-mono-muted">0/80</span>
+                    </div>
+                    <input type="text" id="input-tagline" maxlength="80" placeholder="Add a short bio or status..." oninput="updateTaglineCounter()"
+                        class="w-full px-4 py-3 rounded-xl bg-mono-surface border border-mono-border focus:border-mono-white focus:outline-none text-mono-white placeholder-mono-muted text-sm transition">
+                </div>
+
+                <!-- Save Data (.json) Bar -->
+                <div class="p-4 rounded-2xl bg-mono-surface border border-mono-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <i data-lucide="file-code-2" class="w-5 h-5 text-mono-white shrink-0"></i>
+                        <div>
+                            <div class="text-xs font-semibold text-mono-white">Portable JSON Backup</div>
+                            <div class="text-[11px] text-mono-muted">Save your image, name, tagline & rooms locally</div>
+                        </div>
+                    </div>
+                    <button type="button" onclick="downloadProfileJson()" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-mono-black hover:bg-mono-elevated text-mono-white text-xs font-semibold flex items-center justify-center gap-1.5 border border-mono-borderStrong transition shrink-0 cursor-pointer">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>Save Data (.json)</span>
+                    </button>
+                </div>
+
+                <!-- Continue Button -->
+                <div class="pt-1">
+                    <button type="button" onclick="completeProfileSetup()" class="w-full py-3.5 px-6 rounded-2xl bg-mono-white hover:bg-neutral-200 text-mono-black font-bold text-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                        <span>Continue to Rooms</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== 3. REAL ROOMS DIRECTORY & JOIN LOBBY ==================== -->
+    <section id="screen-lobby" class="hidden min-h-screen flex-1 flex flex-col bg-mono-black">
+        <!-- Header -->
+        <header class="sticky top-0 z-30 bg-mono-base/95 backdrop-blur-md border-b border-mono-border px-4 sm:px-6 py-3.5">
+            <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-xl border border-mono-white bg-mono-black flex items-center justify-center">
+                        <i data-lucide="radio" class="w-4 h-4 text-mono-white"></i>
+                    </div>
+                    <div>
+                        <span class="font-bold text-base tracking-tight text-mono-white">AURALINK</span>
+                        <span id="peer-network-status" class="ml-2 font-mono text-[10px] uppercase px-2 py-0.5 rounded-md border border-mono-border text-mono-subtle">
+                            P2P Ready
+                        </span>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="downloadProfileJson()" class="px-3 py-2 rounded-xl bg-mono-surface hover:bg-mono-elevated border border-mono-border text-xs font-medium text-mono-white flex items-center gap-1.5 transition cursor-pointer" title="Save Profile & Rooms (.json)">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">Save .json</span>
+                    </button>
+                    <button onclick="triggerJsonLoad()" class="px-3 py-2 rounded-xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-xs font-semibold text-mono-white flex items-center gap-1.5 transition cursor-pointer" title="Load .json Backup">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        <span>Load .json Backup</span>
+                    </button>
+
+                    <!-- User Profile Trigger -->
+                    <button onclick="openProfileEditor()" class="flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-2xl bg-mono-surface hover:bg-mono-elevated border border-mono-border transition cursor-pointer">
+                        <div id="lobby-user-avatar" class="w-8 h-8 rounded-xl bg-mono-black border border-mono-borderStrong flex items-center justify-center text-xs font-bold text-mono-white overflow-hidden shrink-0"></div>
+                        <div class="text-left hidden sm:block">
+                            <div id="lobby-user-name" class="text-xs font-semibold text-mono-white leading-tight">User</div>
+                            <div id="lobby-user-tagline" class="text-[10px] text-mono-muted truncate max-w-[120px]">Edit Profile</div>
+                        </div>
+                        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-mono-subtle ml-1"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Lobby Body -->
+        <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
+            <!-- Create Room + Join via Room ID -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <!-- Create Room Card -->
+                <div class="lg:col-span-2 p-6 rounded-3xl bg-mono-base border border-mono-border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-xl font-bold text-mono-white">Host a Real-Time Room</h2>
+                        <p class="text-xs sm:text-sm text-mono-subtle mt-1">
+                            Create a Public, Unlisted, or Private WebRTC room. Share your Room ID or link so others can join live.
+                        </p>
+                    </div>
+                    <button onclick="openCreateRoomModal()" class="w-full sm:w-auto px-6 py-3.5 rounded-2xl bg-mono-white hover:bg-neutral-200 text-mono-black font-bold text-xs sm:text-sm uppercase tracking-wide flex items-center justify-center gap-2 shrink-0 transition cursor-pointer">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>Create Room</span>
+                    </button>
+                </div>
+
+                <!-- Direct Join by Room ID -->
+                <div class="p-6 rounded-3xl bg-mono-base border border-mono-border flex flex-col justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-mono-white flex items-center gap-2">
+                            <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                            <span>Join by Room ID</span>
+                        </h3>
+                        <p class="text-xs text-mono-muted mt-0.5">Connect directly to any active host ID</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="input-join-code" placeholder="AURA-XXXX" class="w-full px-3.5 py-2.5 rounded-xl bg-mono-surface border border-mono-border focus:border-mono-white focus:outline-none font-mono text-xs sm:text-sm text-mono-white uppercase placeholder-mono-muted">
+                        <button onclick="joinRoomByCode()" class="px-4 py-2.5 rounded-xl bg-mono-white hover:bg-neutral-200 text-mono-black text-xs font-bold uppercase tracking-wider transition shrink-0 cursor-pointer">
+                            Connect
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Room Filter Tabs -->
+            <div>
+                <div class="flex flex-wrap items-center justify-between gap-4 border-b border-mono-border pb-4 mb-6">
+                    <div class="flex items-center gap-2">
+                        <button id="tab-all-rooms" onclick="switchLobbyTab('all')" class="px-4 py-2 rounded-xl bg-mono-white text-mono-black text-xs font-bold uppercase tracking-wider transition cursor-pointer">
+                            My & Local Public Rooms
+                        </button>
+                        <button id="tab-my-rooms" onclick="switchLobbyTab('owned')" class="px-4 py-2 rounded-xl bg-mono-surface hover:bg-mono-elevated text-mono-subtle text-xs font-bold uppercase tracking-wider border border-mono-border transition flex items-center gap-2 cursor-pointer">
+                            <span>Owned Rooms</span>
+                            <span id="owned-rooms-count" class="px-1.5 py-0.5 text-[10px] rounded bg-mono-black text-mono-white font-mono">0</span>
+                        </button>
+                    </div>
+
+                    <div class="font-mono text-[11px] text-mono-muted">
+                        Share a Room ID or invite URL to connect across devices
+                    </div>
+                </div>
+
+                <!-- Real Rooms Grid (Empty until user creates or discovers a real room) -->
+                <div id="rooms-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </div>
+        </main>
+    </section>
+
+    <!-- ==================== 4. LIVE CALL ROOM SCREEN ==================== -->
+    <section id="screen-call" class="hidden fixed inset-0 z-40 bg-mono-black flex flex-col">
+        <!-- Top Call Header -->
+        <header class="px-4 sm:px-6 py-3 bg-mono-base border-b border-mono-border flex flex-wrap items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl border border-mono-borderStrong bg-mono-surface flex items-center justify-center shrink-0">
+                    <i id="call-mode-icon" data-lucide="video" class="w-4 h-4 text-mono-white"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 id="call-room-title" class="font-bold text-mono-white text-sm sm:text-base truncate">Room</h2>
+                        <span id="call-visibility-badge" class="font-mono px-2 py-0.5 rounded text-[10px] uppercase bg-mono-surface text-mono-subtle border border-mono-border">PUBLIC</span>
+                        <span id="call-lock-badge" class="hidden font-mono px-2 py-0.5 rounded text-[10px] uppercase bg-mono-white text-mono-black font-bold flex items-center gap-1">
+                            <i data-lucide="lock" class="w-2.5 h-2.5"></i> ROOM LOCKED
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-3 text-xs text-mono-muted mt-0.5">
+                        <span class="font-mono">ID: <strong id="call-room-id" class="text-mono-white">AURA-0000</strong></span>
+                        <button onclick="copyInviteLink()" class="text-mono-subtle hover:text-mono-white underline flex items-center gap-1 cursor-pointer">
+                            <i data-lucide="link" class="w-3 h-3"></i> Copy Invite Link
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Status & Host Controls -->
+            <div class="flex items-center gap-2">
+                <!-- Screen Wake Lock Active Status Badge -->
+                <div id="wake-lock-badge" class="px-3 py-1.5 rounded-xl bg-mono-surface border border-mono-borderStrong text-mono-white font-mono text-[10px] sm:text-[11px] flex items-center gap-2" title="Screen Wake Lock is active: device sleep and screen timeout are disabled during this call.">
+                    <span class="w-2 h-2 rounded-full bg-mono-white animate-pulse"></span>
+                    <span class="hidden md:inline">WAKE LOCK: ACTIVE</span>
+                    <span class="md:hidden">WAKE ON</span>
+                </div>
+
+                <!-- Transparent WebRTC Diagnostics Inspector Button -->
+                <button onclick="openDiagnosticsModal()" class="px-3 py-1.5 rounded-xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-xs font-semibold text-mono-white flex items-center gap-1.5 transition cursor-pointer" title="Open Connection & WebRTC Diagnostics">
+                    <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Diagnostics</span>
+                </button>
+
+                <!-- Host Quick Lock/Unlock Button -->
+                <button id="btn-call-quick-lock" onclick="toggleCurrentRoomLock()" class="hidden px-3 py-1.5 rounded-xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-xs font-semibold text-mono-white flex items-center gap-1.5 transition cursor-pointer">
+                    <i id="icon-call-quick-lock" data-lucide="unlock" class="w-3.5 h-3.5"></i>
+                    <span id="text-call-quick-lock">Lock Room</span>
+                </button>
+
+                <!-- Host Settings Button -->
+                <button id="btn-call-owner-settings" onclick="openRoomSettingsModal()" class="hidden p-2 rounded-xl bg-mono-surface hover:bg-mono-elevated border border-mono-border text-mono-white transition cursor-pointer" title="Host Room Settings">
+                    <i data-lucide="shield" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Call Stage + Chat Sidebar -->
+        <div class="flex-1 flex overflow-hidden relative">
+            <!-- Video / Audio Participant Grid -->
+            <div class="flex-1 p-4 sm:p-6 overflow-y-auto flex items-center justify-center bg-mono-black">
+                <div id="participants-grid" class="w-full max-w-6xl grid grid-cols-1 gap-4"></div>
+            </div>
+
+            <!-- Right Text Chat Drawer -->
+            <aside id="call-sidebar" class="w-full sm:w-80 lg:w-96 bg-mono-base border-l border-mono-border flex flex-col shrink-0 absolute sm:relative inset-y-0 right-0 z-20">
+                <div class="p-4 border-b border-mono-border flex items-center justify-between gap-2">
+                    <h3 class="font-mono text-xs font-bold uppercase tracking-wider text-mono-white flex items-center gap-2">
+                        <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+                        <span>Room Chat</span>
+                    </h3>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="exportChatTranscript()" class="px-2.5 py-1 rounded-lg bg-mono-surface hover:bg-mono-elevated border border-mono-border text-[11px] font-mono text-mono-subtle hover:text-mono-white flex items-center gap-1 transition cursor-pointer" title="Export Chat (.txt)">
+                            <i data-lucide="download" class="w-3 h-3"></i>
+                            <span>.txt</span>
+                        </button>
+                        <button onclick="toggleCallSidebar()" class="p-1.5 rounded-lg bg-mono-surface text-mono-subtle hover:text-mono-white cursor-pointer" title="Close Chat">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="call-chat-messages" class="flex-1 p-4 overflow-y-auto space-y-3 text-sm"></div>
+
+                <form onsubmit="sendChatMessage(event)" class="p-3 border-t border-mono-border bg-mono-base">
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="input-chat-message" placeholder="Message room..." autocomplete="off"
+                            class="flex-1 px-3.5 py-2.5 rounded-xl bg-mono-surface border border-mono-border focus:border-mono-white focus:outline-none text-xs sm:text-sm text-mono-white placeholder-mono-muted">
+                        <button type="submit" class="p-2.5 rounded-xl bg-mono-white hover:bg-neutral-200 text-mono-black transition cursor-pointer">
+                            <i data-lucide="send" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </form>
+            </aside>
+        </div>
+
+        <!-- Bottom Call Controls -->
+        <footer class="px-4 py-3.5 bg-mono-base border-t border-mono-border flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 shrink-0">
+            <!-- Mic Toggle -->
+            <button id="btn-toggle-mic" onclick="toggleMic()" class="px-4 py-3 rounded-2xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-mono-white font-medium text-xs flex items-center gap-2 transition cursor-pointer">
+                <i id="icon-mic" data-lucide="mic" class="w-4 h-4"></i>
+                <span id="label-mic" class="hidden sm:inline">Mute</span>
+            </button>
+
+            <!-- Camera Toggle -->
+            <button id="btn-toggle-cam" onclick="toggleCamera()" class="px-4 py-3 rounded-2xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-mono-white font-medium text-xs flex items-center gap-2 transition cursor-pointer">
+                <i id="icon-cam" data-lucide="video" class="w-4 h-4"></i>
+                <span id="label-cam" class="hidden sm:inline">Stop Video</span>
+            </button>
+
+            <!-- Screen Share Toggle -->
+            <button id="btn-toggle-screen" onclick="toggleScreenShare()" class="px-4 py-3 rounded-2xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-mono-white font-medium text-xs flex items-center gap-2 transition cursor-pointer">
+                <i id="icon-screen" data-lucide="monitor-up" class="w-4 h-4"></i>
+                <span id="label-screen" class="hidden sm:inline">Share Screen</span>
+            </button>
+
+            <!-- Toggle In-Call Text Chat Drawer -->
+            <button id="btn-toggle-chat" onclick="toggleCallSidebar()" class="relative px-4 py-3 rounded-2xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-mono-white font-medium text-xs flex items-center gap-2 transition cursor-pointer">
+                <i data-lucide="message-square" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">Chat</span>
+                <span id="chat-unread-badge" class="hidden px-1.5 py-0.5 rounded-full bg-mono-white text-mono-black font-mono text-[10px] font-bold leading-none">0</span>
+            </button>
+
+            <!-- Copy Invite -->
+            <button onclick="copyInviteLink()" class="px-4 py-3 rounded-2xl bg-mono-surface hover:bg-mono-elevated border border-mono-border text-mono-subtle hover:text-mono-white font-medium text-xs flex items-center gap-2 transition cursor-pointer">
+                <i data-lucide="share-2" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">Invite</span>
+            </button>
+
+            <!-- Leave / End Call -->
+            <button onclick="leaveRoom()" class="px-6 py-3 rounded-2xl bg-mono-white hover:bg-neutral-200 text-mono-black font-bold text-xs uppercase tracking-wider flex items-center gap-2 transition cursor-pointer">
+                <i data-lucide="phone-off" class="w-4 h-4"></i>
+                <span>End Call</span>
+            </button>
+        </footer>
+    </section>
+
+    <!-- ==================== MODAL: CONNECTION & WEBRTC DIAGNOSTICS ==================== -->
+    <div id="modal-diagnostics" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-3xl max-h-[90vh] bg-mono-base border border-mono-borderStrong rounded-3xl overflow-hidden flex flex-col">
+            <!-- Header -->
+            <div class="px-6 py-4 border-b border-mono-border flex items-center justify-between bg-mono-surface shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <i data-lucide="activity" class="w-4 h-4 text-mono-white"></i>
+                    <div>
+                        <h3 class="text-sm font-bold uppercase tracking-wider text-mono-white">Connection & WebRTC Diagnostics</h3>
+                        <p class="text-[11px] text-mono-muted">Real-time signaling, media tracks, and peer telemetry (polled every 2s)</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="copyDiagnosticsTelemetry()" class="px-3 py-1.5 rounded-xl bg-mono-black hover:bg-mono-elevated border border-mono-borderStrong text-[11px] font-mono text-mono-white flex items-center gap-1.5 transition cursor-pointer">
+                        <i data-lucide="copy" class="w-3 h-3"></i>
+                        <span>Copy Telemetry</span>
+                    </button>
+                    <button onclick="closeDiagnosticsModal()" class="p-1.5 rounded-xl bg-mono-black text-mono-subtle hover:text-mono-white cursor-pointer">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Body -->
+            <div class="p-6 overflow-y-auto space-y-6 text-xs">
+                <!-- Section 1 & 2: Room Signaling + Local Media Environment -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="p-4 rounded-2xl bg-mono-surface border border-mono-border space-y-2.5">
+                        <div class="font-mono text-[10px] uppercase tracking-wider text-mono-subtle border-b border-mono-border pb-2">
+                            Room & Signaling Status
+                        </div>
+                        <div id="diag-signaling-content" class="space-y-1.5 font-mono text-[11px]"></div>
+                    </div>
+
+                    <div class="p-4 rounded-2xl bg-mono-surface border border-mono-border space-y-2.5">
+                        <div class="font-mono text-[10px] uppercase tracking-wider text-mono-subtle border-b border-mono-border pb-2">
+                            Local Media & Browser Environment
+                        </div>
+                        <div id="diag-media-content" class="space-y-1.5 font-mono text-[11px]"></div>
+                    </div>
+                </div>
+
+                <!-- Section 3: Live Peer WebRTC Stats -->
+                <div class="p-4 rounded-2xl bg-mono-surface border border-mono-border space-y-3">
+                    <div class="flex items-center justify-between border-b border-mono-border pb-2">
+                        <span class="font-mono text-[10px] uppercase tracking-wider text-mono-subtle">
+                            Live Peer WebRTC Stats (peerConnection.getStats)
+                        </span>
+                        <span id="diag-poll-indicator" class="font-mono text-[10px] text-mono-muted">Polling: 2.0s</span>
+                    </div>
+                    <div id="diag-peers-content" class="space-y-3"></div>
+                </div>
+
+                <!-- Section 4: Local Session Event Log Console -->
+                <div class="p-4 rounded-2xl bg-mono-surface border border-mono-border space-y-3">
+                    <div class="flex items-center justify-between border-b border-mono-border pb-2">
+                        <span class="font-mono text-[10px] uppercase tracking-wider text-mono-subtle">
+                            Session Event Log Console
+                        </span>
+                        <button onclick="clearDiagnosticsLogs()" class="px-2.5 py-1 rounded-lg bg-mono-black hover:bg-mono-elevated border border-mono-border font-mono text-[10px] text-mono-subtle hover:text-mono-white transition cursor-pointer">
+                            Clear Log
+                        </button>
+                    </div>
+                    <div id="diag-event-logs" class="max-h-44 overflow-y-auto bg-mono-black border border-mono-border rounded-xl p-3 font-mono text-[11px] space-y-1.5 text-mono-subtle"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: CREATE ROOM ==================== -->
+    <div id="modal-create-room" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-lg bg-mono-base border border-mono-borderStrong rounded-3xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-mono-border flex items-center justify-between bg-mono-surface">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-mono-white">Create New Room</h3>
+                <button onclick="closeCreateRoomModal()" class="p-1.5 rounded-xl bg-mono-black text-mono-subtle hover:text-mono-white cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-5">
+                <div>
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-mono-subtle mb-2">Room Name</label>
+                    <input type="text" id="create-room-name" maxlength="40" placeholder="Enter room title..." class="w-full px-4 py-3 rounded-xl bg-mono-surface border border-mono-border focus:border-mono-white focus:outline-none text-sm text-mono-white">
+                </div>
+
+                <div>
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-mono-subtle mb-2">Channel Mode</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button type="button" id="mode-video" onclick="selectRoomMode('video')" class="p-3.5 rounded-2xl bg-mono-white text-mono-black border border-mono-white text-left transition cursor-pointer">
+                            <div class="text-xs font-bold uppercase">Voice & Video</div>
+                            <div class="text-[11px] opacity-75 mt-0.5">Camera, mic & screen share</div>
+                        </button>
+                        <button type="button" id="mode-voice" onclick="selectRoomMode('voice')" class="p-3.5 rounded-2xl bg-mono-surface text-mono-white border border-mono-border text-left transition cursor-pointer">
+                            <div class="text-xs font-bold uppercase">Voice Only</div>
+                            <div class="text-[11px] opacity-75 mt-0.5">Audio & avatars only</div>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-mono-subtle mb-2">Visibility</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" id="vis-public" onclick="selectRoomVisibility('public')" class="p-3 rounded-xl bg-mono-white text-mono-black border border-mono-white text-center transition cursor-pointer">
+                            <div class="text-xs font-bold uppercase">Public</div>
+                        </button>
+                        <button type="button" id="vis-unlisted" onclick="selectRoomVisibility('unlisted')" class="p-3 rounded-xl bg-mono-surface text-mono-white border border-mono-border text-center transition cursor-pointer">
+                            <div class="text-xs font-bold uppercase">Unlisted</div>
+                        </button>
+                        <button type="button" id="vis-private" onclick="selectRoomVisibility('private')" class="p-3 rounded-xl bg-mono-surface text-mono-white border border-mono-border text-center transition cursor-pointer">
+                            <div class="text-xs font-bold uppercase">Private</div>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="create-passcode-wrapper" class="hidden">
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-mono-subtle mb-2">Room Passcode</label>
+                    <input type="text" id="create-room-passcode" placeholder="Set access passcode..." class="w-full px-4 py-3 rounded-xl bg-mono-surface border border-mono-border focus:border-mono-white focus:outline-none font-mono text-sm text-mono-white">
+                </div>
+
+                <label class="flex items-center justify-between p-3.5 rounded-2xl bg-mono-surface border border-mono-border cursor-pointer">
+                    <div>
+                        <div class="text-xs font-bold text-mono-white">Start Securely Locked</div>
+                        <div class="text-[11px] text-mono-muted">Prevent new peers from joining until unlocked</div>
+                    </div>
+                    <input type="checkbox" id="create-room-locked" class="w-4 h-4 accent-white">
+                </label>
+
+                <button type="button" onclick="createAndJoinRoom()" class="w-full py-3.5 rounded-2xl bg-mono-white hover:bg-neutral-200 text-mono-black font-bold text-xs uppercase tracking-wider transition cursor-pointer">
+                    Launch Room
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: HOST LIVE ROOM SETTINGS ==================== -->
+    <div id="modal-room-settings" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-mono-base border border-mono-borderStrong rounded-3xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-mono-border flex items-center justify-between bg-mono-surface">
+                <h3 class="text-sm font-bold uppercase tracking-wider text-mono-white">Host Controls</h3>
+                <button onclick="closeRoomSettingsModal()" class="p-1.5 rounded-xl bg-mono-black text-mono-subtle hover:text-mono-white cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-5">
+                <div class="p-4 rounded-2xl bg-mono-surface border border-mono-border flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-bold text-mono-white">Secure Room Lock</div>
+                        <div class="text-[11px] text-mono-muted">Block new participants from joining</div>
+                    </div>
+                    <button onclick="toggleCurrentRoomLock()" class="px-4 py-2 rounded-xl bg-mono-white text-mono-black text-xs font-bold uppercase cursor-pointer">
+                        Toggle
+                    </button>
+                </div>
+
+                <div>
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-mono-subtle mb-2">Room Visibility</label>
+                    <select id="modal-select-visibility" onchange="changeRoomVisibilityLive(this.value)" class="w-full px-4 py-3 rounded-xl bg-mono-surface border border-mono-border text-xs font-semibold text-mono-white focus:outline-none">
+                        <option value="public">Public (Listed)</option>
+                        <option value="unlisted">Unlisted (Invite / ID Only)</option>
+                        <option value="private">Private (Passcode Required)</option>
+                    </select>
+                </div>
+
+                <div id="modal-passcode-box" class="hidden">
+                    <label class="block font-mono text-[11px] uppercase tracking-wider text-mono-subtle mb-2">Passcode</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="modal-input-passcode" class="flex-1 px-3.5 py-2 rounded-xl bg-mono-surface border border-mono-border font-mono text-xs text-mono-white">
+                        <button onclick="updateRoomPasscodeLive()" class="px-4 py-2 rounded-xl bg-mono-white text-mono-black text-xs font-bold uppercase cursor-pointer">Save</button>
+                    </div>
+                </div>
+
+                <div class="pt-1 flex justify-end">
+                    <button onclick="closeRoomSettingsModal()" class="px-5 py-2 rounded-xl bg-mono-surface hover:bg-mono-elevated text-mono-white text-xs font-semibold cursor-pointer">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: PRIVATE PASSCODE PROMPT ==================== -->
+    <div id="modal-passcode-prompt" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-mono-base border border-mono-borderStrong rounded-3xl p-6 space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-mono-surface border border-mono-border flex items-center justify-center">
+                    <i data-lucide="key-round" class="w-5 h-5 text-mono-white"></i>
+                </div>
+                <div>
+                    <h3 class="text-sm font-bold text-mono-white">Private Room</h3>
+                    <p class="text-xs text-mono-muted">Enter the room passcode to connect</p>
+                </div>
+            </div>
+            <input type="password" id="prompt-room-passcode" placeholder="Enter passcode..." class="w-full px-4 py-3 rounded-xl bg-mono-surface border border-mono-border focus:border-mono-white focus:outline-none font-mono text-sm text-mono-white">
+            <div class="flex justify-end gap-2">
+                <button onclick="closePasscodePrompt()" class="px-4 py-2 rounded-xl bg-mono-surface text-mono-subtle text-xs font-semibold cursor-pointer">Cancel</button>
+                <button onclick="submitPasscodePrompt()" class="px-5 py-2 rounded-xl bg-mono-white text-mono-black text-xs font-bold uppercase cursor-pointer">Join</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden Fallback Video to Keep Device Awake if Wake Lock API is Unavailable -->
+    <video id="wakelock-fallback-video" playsinline muted loop class="hidden w-1 h-1 pointer-events-none"></video>
+
+    <!-- ==================== APPLICATION SCRIPT ==================== -->
+    <script>
+        // ==================== STORAGE KEYS & GLOBAL STATE ====================
+        const STORAGE_KEY = 'auralink_mono_profile_v1';
+        const ROOMS_STORAGE_KEY = 'auralink_mono_rooms_v1';
+        const ONBOARDED_FLAG_KEY = 'auralink_mono_onboarded_v1';
+
+        const localBus = ('BroadcastChannel' in window)
+            ? new BroadcastChannel('auralink_mono_discovery_v1')
+            : { postMessage: () => {}, onmessage: null };
+
+        const appState = {
+            user: {
+                id: 'user_' + Math.random().toString(36).substring(2, 10),
+                name: '',
+                tagline: '',
+                avatarData: '' // Base64 square image data URL or empty string
+            },
+            hasCompletedOnboarding: false,
+            lobbyTab: 'all',
+            createForm: {
+                mode: 'video',
+                visibility: 'public'
+            },
+            rooms: [], // Only real rooms created/saved by the user or discovered locally
+            discoveredPublicRooms: {}, // Live public rooms announced by other local tabs
+            activeRoom: null,
+            isHost: false,
+            pendingJoinRoomId: null,
+            pendingJoinPasscode: '',
+
+            // Real WebRTC (PeerJS) State
+            peer: null,
+            dataConnections: {}, // peerId -> DataConnection
+            mediaCalls: {},      // peerId -> MediaConnection
+            remoteStreams: {},   // peerId -> MediaStream
+            participants: {},    // peerId -> participant metadata object
+
+            // Local Media & Audio Analysis
+            localStream: null,
+            screenStream: null,
+            isMicMuted: false,
+            isCamOff: false,
+            isScreenSharing: false,
+            isSpeaking: false,
+            audioContext: null,
+            analyserInterval: null,
+
+            // Screen Wake Lock
+            wakeLockSentinel: null,
+
+            // In-Room Chat & Unread Count
+            chatMessages: [],
+            unreadChatCount: 0,
+
+            // Transparent WebRTC Diagnostics Telemetry
+            diagnosticsInterval: null,
+            prevPeerByteCounters: {},
+            sessionEventLogs: [],
+            latestDiagnosticsSnapshot: null
+        };
+
+        // ==================== INITIALIZATION & ONE-TIME STARTUP ====================
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            setupWakeLockVisibilityListener();
+
+            const urlParams = new URLSearchParams(window.location.search);
+            const inviteRoomParam = urlParams.get('room');
+            if (inviteRoomParam) {
+                appState.pendingJoinRoomId = inviteRoomParam.trim().toUpperCase();
+            }
+
+            const hasSavedProfile = loadFromLocalStorage();
+
+            if (hasSavedProfile) {
+                bypassStartupToLobby();
+            } else {
+                runSplashAnimation();
+            }
+        });
+
+        function bypassStartupToLobby() {
+            const splash = document.getElementById('screen-splash');
+            const profileScreen = document.getElementById('screen-profile');
+            const lobbyScreen = document.getElementById('screen-lobby');
+
+            if (splash) splash.classList.add('hidden');
+            if (profileScreen) profileScreen.classList.add('hidden');
+            lobbyScreen.classList.remove('hidden');
+
+            updateLobbyHeaderUser();
+            renderRoomsGrid();
+            broadcastLocalDiscovery();
+            lucide.createIcons();
+
+            if (appState.pendingJoinRoomId) {
+                const targetId = appState.pendingJoinRoomId;
+                appState.pendingJoinRoomId = null;
+                document.getElementById('input-join-code').value = targetId;
+                joinRoomByCode();
+            }
+        }
+
+        function runSplashAnimation() {
+            const bar = document.getElementById('splash-progress');
+            const status = document.getElementById('splash-status');
+            const loader = document.getElementById('splash-loader');
+            const actions = document.getElementById('splash-actions');
+
+            const steps = [
+                { pct: '50%', text: 'Preparing WebRTC Peer Engine...' },
+                { pct: '100%', text: 'Ready' }
+            ];
+
+            let i = 0;
+            const timer = setInterval(() => {
+                if (i < steps.length) {
+                    bar.style.width = steps[i].pct;
+                    status.textContent = steps[i].text;
+                    i++;
+                } else {
+                    clearInterval(timer);
+                    setTimeout(() => {
+                        loader.classList.add('hidden');
+                        actions.classList.remove('hidden');
+                        lucide.createIcons();
+                    }, 220);
+                }
+            }, 280);
+        }
+
+        function enterProfileSetup() {
+            const splash = document.getElementById('screen-splash');
+            splash.classList.add('opacity-0', 'pointer-events-none');
+            setTimeout(() => {
+                splash.classList.add('hidden');
+                populateProfileFormUI();
+                document.getElementById('screen-profile').classList.remove('hidden');
+                lucide.createIcons();
+            }, 300);
+        }
+
+        // ==================== LOCAL STORAGE & .JSON EXPORT / IMPORT ====================
+        function loadFromLocalStorage() {
+            try {
+                const onboardedFlag = localStorage.getItem(ONBOARDED_FLAG_KEY);
+                const savedUser = localStorage.getItem(STORAGE_KEY);
+                const savedRooms = localStorage.getItem(ROOMS_STORAGE_KEY);
+
+                if (savedRooms) {
+                    appState.rooms = JSON.parse(savedRooms);
+                } else {
+                    appState.rooms = [];
+                }
+
+                if (savedUser) {
+                    const parsedUser = JSON.parse(savedUser);
+                    appState.user = { ...appState.user, ...parsedUser };
+                    if (onboardedFlag === 'true' && appState.user.name && appState.user.name.trim().length > 0) {
+                        appState.hasCompletedOnboarding = true;
+                        return true;
+                    }
+                }
+            } catch (err) {
+                appState.rooms = [];
+            }
+            appState.hasCompletedOnboarding = false;
+            return false;
+        }
+
+        function saveUserToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState.user));
+                if (appState.hasCompletedOnboarding) {
+                    localStorage.setItem(ONBOARDED_FLAG_KEY, 'true');
+                }
+            } catch (e) {
+                showToast('Browser storage blocked — use Save .json to keep your backup.', 'info');
+            }
+        }
+
+        function saveRoomsToStorage() {
+            try {
+                localStorage.setItem(ROOMS_STORAGE_KEY, JSON.stringify(appState.rooms));
+                broadcastLocalDiscovery();
+            } catch (e) {}
+        }
+
+        function downloadProfileJson() {
+            const currentName = document.getElementById('input-display-name')?.value.trim() || appState.user.name || 'User';
+            const currentTagline = document.getElementById('input-tagline')?.value.trim() || appState.user.tagline || '';
+
+            const exportObj = {
+                app: 'AURALINK',
+                version: '2.0',
+                exportedAt: new Date().toISOString(),
+                profile: {
+                    id: appState.user.id,
+                    name: currentName,
+                    tagline: currentTagline,
+                    avatarData: appState.user.avatarData || ''
+                },
+                ownedRooms: appState.rooms.filter(r => r.ownerId === appState.user.id)
+            };
+
+            const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const filename = `${currentName.replace(/[^a-z0-9_-]/gi, '_').toLowerCase()}_auralink.json`;
+
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast('Saved profile & rooms to .json file.', 'success');
+        }
+
+        function triggerJsonLoad() {
+            document.getElementById('input-json-file').click();
+        }
+
+        function handleJsonFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (!parsed.profile || typeof parsed.profile !== 'object') {
+                        throw new Error('Invalid JSON structure');
+                    }
+
+                    appState.user.id = parsed.profile.id || appState.user.id;
+                    appState.user.name = parsed.profile.name || '';
+                    appState.user.tagline = parsed.profile.tagline || '';
+                    appState.user.avatarData = parsed.profile.avatarData || '';
+
+                    if (Array.isArray(parsed.ownedRooms)) {
+                        parsed.ownedRooms.forEach(room => {
+                            room.ownerId = appState.user.id;
+                            const existingIdx = appState.rooms.findIndex(r => r.id === room.id);
+                            if (existingIdx >= 0) appState.rooms[existingIdx] = room;
+                            else appState.rooms.unshift(room);
+                        });
+                        saveRoomsToStorage();
+                    }
+
+                    saveUserToStorage();
+                    populateProfileFormUI();
+                    updateLobbyHeaderUser();
+                    renderRoomsGrid();
+                    showToast(`Loaded backup for "${appState.user.name}".`, 'success');
+
+                    const splashVisible = !document.getElementById('screen-splash').classList.contains('hidden');
+                    if (splashVisible && appState.user.name && appState.user.name.trim().length > 0) {
+                        appState.hasCompletedOnboarding = true;
+                        saveUserToStorage();
+                        bypassStartupToLobby();
+                    }
+                } catch (err) {
+                    showToast('Invalid .json backup file format.', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // ==================== PROFILE IMAGE UPLOAD & FORM UI ====================
+        function populateProfileFormUI() {
+            document.getElementById('input-display-name').value = appState.user.name || '';
+            document.getElementById('input-tagline').value = appState.user.tagline || '';
+            updateTaglineCounter();
+            renderAvatarElement(document.getElementById('profile-avatar-preview'), appState.user);
+
+            const removeBtn = document.getElementById('btn-remove-avatar');
+            if (appState.user.avatarData) removeBtn.classList.remove('hidden');
+            else removeBtn.classList.add('hidden');
+        }
+
+        function updateProfilePreview() {
+            appState.user.name = document.getElementById('input-display-name').value.trim();
+            renderAvatarElement(document.getElementById('profile-avatar-preview'), appState.user);
+        }
+
+        function updateTaglineCounter() {
+            const val = document.getElementById('input-tagline').value;
+            appState.user.tagline = val;
+            document.getElementById('tagline-counter').textContent = `${val.length}/80`;
+        }
+
+        function handleAvatarDragOver(e) {
+            e.preventDefault();
+            document.getElementById('avatar-dropzone').classList.add('border-mono-white', 'bg-mono-elevated');
+        }
+
+        function handleAvatarDragLeave(e) {
+            e.preventDefault();
+            document.getElementById('avatar-dropzone').classList.remove('border-mono-white', 'bg-mono-elevated');
+        }
+
+        function handleAvatarDrop(e) {
+            e.preventDefault();
+            document.getElementById('avatar-dropzone').classList.remove('border-mono-white', 'bg-mono-elevated');
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('image/')) {
+                processProfileImageFile(file);
+            } else {
+                showToast('Please drop a valid image file.', 'error');
+            }
+        }
+
+        function handleAvatarUpload(event) {
+            const file = event.target.files[0];
+            if (file) processProfileImageFile(file);
+            event.target.value = '';
+        }
+
+        function processProfileImageFile(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const size = 256;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = size;
+                    canvas.height = size;
+                    const ctx = canvas.getContext('2d');
+
+                    const minSide = Math.min(img.width, img.height);
+                    const sx = (img.width - minSide) / 2;
+                    const sy = (img.height - minSide) / 2;
+
+                    ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+                    appState.user.avatarData = canvas.toDataURL('image/jpeg', 0.85);
+
+                    renderAvatarElement(document.getElementById('profile-avatar-preview'), appState.user);
+                    document.getElementById('btn-remove-avatar').classList.remove('hidden');
+                    showToast('Profile image uploaded.', 'success');
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function removeProfileImage() {
+            appState.user.avatarData = '';
+            renderAvatarElement(document.getElementById('profile-avatar-preview'), appState.user);
+            document.getElementById('btn-remove-avatar').classList.add('hidden');
+        }
+
+        function renderAvatarElement(el, userObj) {
+            if (!el) return;
+            el.innerHTML = '';
+            if (userObj && userObj.avatarData) {
+                const img = document.createElement('img');
+                img.src = userObj.avatarData;
+                img.alt = userObj.name || 'Profile';
+                img.className = 'w-full h-full object-cover';
+                el.appendChild(img);
+            } else if (userObj && userObj.name && userObj.name.trim().length > 0) {
+                const parts = userObj.name.trim().split(/\s+/);
+                const initials = parts.length >= 2
+                    ? (parts[0][0] + parts[1][0]).toUpperCase()
+                    : userObj.name.trim().slice(0, 2).toUpperCase();
+                el.textContent = initials;
+            } else {
+                el.innerHTML = `<i data-lucide="user" class="w-6 h-6 text-mono-muted"></i>`;
+                lucide.createIcons();
+            }
+        }
+
+        function completeProfileSetup() {
+            const nameVal = document.getElementById('input-display-name').value.trim();
+            if (!nameVal) {
+                showToast('Display Name is required.', 'error');
+                document.getElementById('input-display-name').focus();
+                return;
+            }
+
+            appState.user.name = nameVal;
+            appState.user.tagline = document.getElementById('input-tagline').value.trim();
+            appState.hasCompletedOnboarding = true;
+            saveUserToStorage();
+
+            document.getElementById('screen-profile').classList.add('hidden');
+            document.getElementById('screen-lobby').classList.remove('hidden');
+            updateLobbyHeaderUser();
+            renderRoomsGrid();
+            broadcastLocalDiscovery();
+            lucide.createIcons();
+
+            if (appState.pendingJoinRoomId) {
+                const targetId = appState.pendingJoinRoomId;
+                appState.pendingJoinRoomId = null;
+                document.getElementById('input-join-code').value = targetId;
+                joinRoomByCode();
+            }
+        }
+
+        function openProfileEditor() {
+            document.getElementById('screen-lobby').classList.add('hidden');
+            populateProfileFormUI();
+            document.getElementById('screen-profile').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function updateLobbyHeaderUser() {
+            document.getElementById('lobby-user-name').textContent = appState.user.name;
+            document.getElementById('lobby-user-tagline').textContent = appState.user.tagline || 'Ready';
+            renderAvatarElement(document.getElementById('lobby-user-avatar'), appState.user);
+        }
+
+        // ==================== LOBBY ROOMS DIRECTORY ====================
+        function switchLobbyTab(tab) {
+            appState.lobbyTab = tab;
+            const allBtn = document.getElementById('tab-all-rooms');
+            const myBtn = document.getElementById('tab-my-rooms');
+
+            if (tab === 'all') {
+                allBtn.className = 'px-4 py-2 rounded-xl bg-mono-white text-mono-black text-xs font-bold uppercase tracking-wider transition cursor-pointer';
+                myBtn.className = 'px-4 py-2 rounded-xl bg-mono-surface hover:bg-mono-elevated text-mono-subtle text-xs font-bold uppercase tracking-wider border border-mono-border transition flex items-center gap-2 cursor-pointer';
+            } else {
+                myBtn.className = 'px-4 py-2 rounded-xl bg-mono-white text-mono-black text-xs font-bold uppercase tracking-wider transition flex items-center gap-2 cursor-pointer';
+                allBtn.className = 'px-4 py-2 rounded-xl bg-mono-surface hover:bg-mono-elevated text-mono-subtle text-xs font-bold uppercase tracking-wider border border-mono-border transition cursor-pointer';
+            }
+            renderRoomsGrid();
+        }
+
+        function renderRoomsGrid() {
+            const grid = document.getElementById('rooms-grid');
+            const ownedRooms = appState.rooms.filter(r => r.ownerId === appState.user.id);
+            document.getElementById('owned-rooms-count').textContent = ownedRooms.length;
+
+            const liveDiscovered = Object.values(appState.discoveredPublicRooms).filter(
+                dr => !ownedRooms.some(or => or.id === dr.id)
+            );
+
+            const displayList = appState.lobbyTab === 'owned'
+                ? ownedRooms
+                : [...ownedRooms, ...liveDiscovered];
+
+            if (displayList.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full py-16 px-6 rounded-3xl bg-mono-base border border-dashed border-mono-border text-center">
+                        <div class="w-12 h-12 rounded-2xl bg-mono-surface border border-mono-border mx-auto flex items-center justify-center text-mono-subtle mb-3">
+                            <i data-lucide="radio" class="w-5 h-5"></i>
+                        </div>
+                        <h3 class="text-sm font-bold text-mono-white">No Active Rooms</h3>
+                        <p class="text-xs text-mono-muted mt-1 max-w-sm mx-auto">
+                            Create a new room to generate a shareable Room ID, or paste a host's Room ID above to connect.
+                        </p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            grid.innerHTML = displayList.map(room => {
+                const isOwner = room.ownerId === appState.user.id;
+                return `
+                    <div class="p-5 rounded-3xl bg-mono-base border border-mono-border hover:border-mono-borderStrong transition flex flex-col justify-between gap-4">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-3">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="font-mono px-2 py-0.5 rounded text-[10px] font-bold uppercase border border-mono-borderStrong text-mono-white">
+                                        ${room.visibility}
+                                    </span>
+                                    <span class="font-mono px-2 py-0.5 rounded text-[10px] uppercase bg-mono-surface text-mono-subtle flex items-center gap-1">
+                                        <i data-lucide="${room.mode === 'video' ? 'video' : 'mic'}" class="w-3 h-3"></i>
+                                        ${room.mode}
+                                    </span>
+                                </div>
+
+                                ${room.isLocked ? `
+                                    <span class="font-mono px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-mono-white text-mono-black flex items-center gap-1">
+                                        <i data-lucide="lock" class="w-2.5 h-2.5"></i> LOCKED
+                                    </span>
+                                ` : `
+                                    <span class="font-mono text-[11px] text-mono-muted">${room.id}</span>
+                                `}
+                            </div>
+
+                            <h3 class="text-base font-bold text-mono-white truncate">${escapeHtml(room.name)}</h3>
+                            <p class="text-xs text-mono-muted mt-1">
+                                Host: <span class="text-mono-subtle font-medium">${escapeHtml(room.ownerName)}</span> ${isOwner ? '(You)' : ''}
+                            </p>
+                        </div>
+
+                        <div class="pt-3 border-t border-mono-border flex items-center justify-between gap-2">
+                            <button onclick="copySpecificRoomInvite('${room.id}')" class="text-xs text-mono-subtle hover:text-mono-white flex items-center gap-1 cursor-pointer" title="Copy Invite URL">
+                                <i data-lucide="link" class="w-3.5 h-3.5"></i>
+                                <span>Invite</span>
+                            </button>
+
+                            <div class="flex items-center gap-1.5">
+                                ${isOwner ? `
+                                    <button onclick="toggleLobbyRoomLock('${room.id}')" class="p-2 rounded-xl bg-mono-surface hover:bg-mono-elevated border border-mono-border text-mono-white transition cursor-pointer" title="${room.isLocked ? 'Unlock Room' : 'Lock Room'}">
+                                        <i data-lucide="${room.isLocked ? 'lock' : 'unlock'}" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                    <button onclick="deleteOwnedRoom('${room.id}')" class="p-2 rounded-xl bg-mono-surface hover:bg-mono-elevated border border-mono-border text-mono-subtle hover:text-mono-white transition cursor-pointer" title="Delete Room">
+                                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                    </button>
+                                    <button onclick="hostExistingRoom('${room.id}')" class="px-4 py-2 rounded-xl bg-mono-white hover:bg-neutral-200 text-mono-black text-xs font-bold uppercase tracking-wider transition cursor-pointer">
+                                        Host
+                                    </button>
+                                ` : `
+                                    <button onclick="initiateJoinRemoteRoom('${room.id}', '${room.visibility}')" class="px-4 py-2 rounded-xl bg-mono-white hover:bg-neutral-200 text-mono-black text-xs font-bold uppercase tracking-wider transition cursor-pointer">
+                                        Join
+                                    </button>
+                                `}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // ==================== CREATE & MANAGE OWNED ROOMS ====================
+        function openCreateRoomModal() {
+            document.getElementById('create-room-name').value = `${appState.user.name}'s Room`;
+            document.getElementById('create-room-passcode').value = '';
+            document.getElementById('create-room-locked').checked = false;
+            selectRoomMode('video');
+            selectRoomVisibility('public');
+            document.getElementById('modal-create-room').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closeCreateRoomModal() {
+            document.getElementById('modal-create-room').classList.add('hidden');
+        }
+
+        function selectRoomMode(mode) {
+            appState.createForm.mode = mode;
+            const vBtn = document.getElementById('mode-video');
+            const aBtn = document.getElementById('mode-voice');
+            if (mode === 'video') {
+                vBtn.className = 'p-3.5 rounded-2xl bg-mono-white text-mono-black border border-mono-white text-left transition cursor-pointer';
+                aBtn.className = 'p-3.5 rounded-2xl bg-mono-surface text-mono-white border border-mono-border text-left transition cursor-pointer';
+            } else {
+                aBtn.className = 'p-3.5 rounded-2xl bg-mono-white text-mono-black border border-mono-white text-left transition cursor-pointer';
+                vBtn.className = 'p-3.5 rounded-2xl bg-mono-surface text-mono-white border border-mono-border text-left transition cursor-pointer';
+            }
+        }
+
+        function selectRoomVisibility(vis) {
+            appState.createForm.visibility = vis;
+            ['public', 'unlisted', 'private'].forEach(v => {
+                const el = document.getElementById(`vis-${v}`);
+                el.className = v === vis
+                    ? 'p-3 rounded-xl bg-mono-white text-mono-black border border-mono-white text-center transition cursor-pointer'
+                    : 'p-3 rounded-xl bg-mono-surface text-mono-white border border-mono-border text-center transition cursor-pointer';
+            });
+
+            const passWrap = document.getElementById('create-passcode-wrapper');
+            if (vis === 'private') passWrap.classList.remove('hidden');
+            else passWrap.classList.add('hidden');
+        }
+
+        function createAndJoinRoom() {
+            const name = document.getElementById('create-room-name').value.trim();
+            if (!name) {
+                showToast('Please enter a room name.', 'error');
+                return;
+            }
+
+            const visibility = appState.createForm.visibility;
+            const passcode = document.getElementById('create-room-passcode').value.trim();
+            if (visibility === 'private' && !passcode) {
+                showToast('Private rooms require a passcode.', 'error');
+                return;
+            }
+
+            const randomCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+            const roomId = `AURA-${randomCode}`;
+            const newRoom = {
+                id: roomId,
+                name: name,
+                mode: appState.createForm.mode,
+                visibility: visibility,
+                passcode: passcode,
+                isLocked: document.getElementById('create-room-locked').checked,
+                ownerId: appState.user.id,
+                ownerName: appState.user.name,
+                createdAt: Date.now()
+            };
+
+            appState.rooms.unshift(newRoom);
+            saveRoomsToStorage();
+            closeCreateRoomModal();
+            renderRoomsGrid();
+            hostExistingRoom(newRoom.id);
+        }
+
+        function toggleLobbyRoomLock(roomId) {
+            const room = appState.rooms.find(r => r.id === roomId);
+            if (!room || room.ownerId !== appState.user.id) return;
+            room.isLocked = !room.isLocked;
+            saveRoomsToStorage();
+            renderRoomsGrid();
+            showToast(room.isLocked ? 'Room locked.' : 'Room unlocked.', 'info');
+        }
+
+        function deleteOwnedRoom(roomId) {
+            appState.rooms = appState.rooms.filter(r => r.id !== roomId);
+            saveRoomsToStorage();
+            renderRoomsGrid();
+            showToast('Room deleted.', 'info');
+        }
+
+        // ==================== REAL WEBRTC PEERJS HOSTING & JOINING ====================
+        function destroyPeerInstance() {
+            Object.values(appState.dataConnections).forEach(conn => { try { conn.close(); } catch (e) {} });
+            Object.values(appState.mediaCalls).forEach(call => { try { call.close(); } catch (e) {} });
+            appState.dataConnections = {};
+            appState.mediaCalls = {};
+            appState.remoteStreams = {};
+            appState.participants = {};
+
+            if (appState.peer) {
+                try { appState.peer.destroy(); } catch (e) {}
+                appState.peer = null;
+            }
+        }
+
+        async function hostExistingRoom(roomId) {
+            const room = appState.rooms.find(r => r.id === roomId);
+            if (!room) return;
+
+            destroyPeerInstance();
+            appState.activeRoom = room;
+            appState.isHost = true;
+            appState.isMicMuted = false;
+            appState.isCamOff = room.mode === 'voice';
+            appState.chatMessages = [];
+            appState.unreadChatCount = 0;
+            appState.sessionEventLogs = [];
+            appState.prevPeerByteCounters = {};
+
+            logSessionEvent(`Initializing host session for room ${room.id} (${room.mode}, ${room.visibility})`);
+            await acquireScreenWakeLock();
+            await initLocalMedia(room.mode === 'video');
+
+            showCallScreenUI();
+            addSystemChatMessage(`Hosting room "${room.name}" (${room.id}). Share the Room ID or Invite Link to connect.`);
+
+            const peer = new Peer(room.id, { debug: 1 });
+            appState.peer = peer;
+
+            peer.on('open', (id) => {
+                logSessionEvent(`PeerJS signaling connected. Registered Host Peer ID: ${id}`);
+                broadcastLocalDiscovery();
+                showToast(`Room ${id} is live on WebRTC.`, 'success');
+            });
+
+            peer.on('connection', (conn) => {
+                logSessionEvent(`Incoming data channel from peer ${conn.peer}`);
+                conn.on('open', () => {
+                    logSessionEvent(`Data channel opened with peer ${conn.peer}`);
+                    conn.on('data', (data) => handleHostIncomingData(conn, data));
+                });
+                conn.on('close', () => {
+                    logSessionEvent(`Data channel closed for peer ${conn.peer}`);
+                    handlePeerDisconnected(conn.peer);
+                });
+            });
+
+            peer.on('call', (call) => {
+                if (appState.activeRoom && appState.activeRoom.isLocked) {
+                    logSessionEvent(`Rejected media call from ${call.peer} (Room Locked)`);
+                    call.close();
+                    return;
+                }
+                logSessionEvent(`Answering WebRTC media call from ${call.peer}`);
+                call.answer(appState.localStream || createSilentDummyStream());
+                appState.mediaCalls[call.peer] = call;
+
+                call.on('stream', (remoteStream) => {
+                    logSessionEvent(`Received remote media stream from ${call.peer} (${remoteStream.getTracks().length} tracks)`);
+                    appState.remoteStreams[call.peer] = remoteStream;
+                    renderParticipantsGrid();
+                });
+
+                call.on('close', () => {
+                    logSessionEvent(`Media call closed with ${call.peer}`);
+                    handlePeerDisconnected(call.peer);
+                });
+            });
+
+            peer.on('error', (err) => {
+                logSessionEvent(`PeerJS error: ${err.type}`);
+                console.error('Host PeerJS Error:', err);
+                if (err.type === 'unavailable-id') {
+                    showToast('This Room ID is already active in another window.', 'error');
+                } else {
+                    showToast(`WebRTC notice: ${err.type}`, 'info');
+                }
+            });
+        }
+
+        function handleHostIncomingData(conn, data) {
+            if (!data || !appState.activeRoom) return;
+
+            if (data.type === 'JOIN_REQUEST') {
+                if (appState.activeRoom.isLocked) {
+                    logSessionEvent(`Join request rejected for ${conn.peer}: Room is locked`);
+                    conn.send({ type: 'JOIN_REJECTED', reason: 'Room is securely locked by the host.' });
+                    setTimeout(() => conn.close(), 300);
+                    return;
+                }
+
+                if (appState.activeRoom.visibility === 'private' && data.passcode !== appState.activeRoom.passcode) {
+                    logSessionEvent(`Join request rejected for ${conn.peer}: Invalid passcode`);
+                    conn.send({ type: 'JOIN_REJECTED', reason: 'Incorrect room passcode.' });
+                    setTimeout(() => conn.close(), 300);
+                    return;
+                }
+
+                logSessionEvent(`Admitted participant "${data.profile.name}" (${conn.peer})`);
+                appState.dataConnections[conn.peer] = conn;
+                appState.participants[conn.peer] = {
+                    ...data.profile,
+                    peerId: conn.peer,
+                    isHost: false
+                };
+
+                conn.send({
+                    type: 'JOIN_ACCEPTED',
+                    room: {
+                        id: appState.activeRoom.id,
+                        name: appState.activeRoom.name,
+                        mode: appState.activeRoom.mode,
+                        visibility: appState.activeRoom.visibility,
+                        isLocked: appState.activeRoom.isLocked,
+                        ownerId: appState.activeRoom.ownerId,
+                        ownerName: appState.activeRoom.ownerName
+                    },
+                    hostProfile: getSelfParticipantObject(),
+                    existingParticipants: appState.participants
+                });
+
+                broadcastToConnectedPeers({
+                    type: 'PEER_STATE_UPDATE',
+                    participant: appState.participants[conn.peer]
+                }, conn.peer);
+
+                addSystemChatMessage(`${data.profile.name} joined the call.`);
+                renderParticipantsGrid();
+            }
+
+            if (data.type === 'PEER_STATE_UPDATE') {
+                if (appState.participants[conn.peer]) {
+                    appState.participants[conn.peer] = {
+                        ...appState.participants[conn.peer],
+                        ...data.participant,
+                        peerId: conn.peer
+                    };
+                    renderParticipantsGrid();
+                    broadcastToConnectedPeers(data, conn.peer);
+                }
+            }
+
+            if (data.type === 'CHAT_MESSAGE' || data.type === 'chat') {
+                const chatPayload = data.message || data;
+                appState.chatMessages.push(chatPayload);
+                renderChatMessages();
+                broadcastToConnectedPeers({ type: 'CHAT_MESSAGE', message: chatPayload }, conn.peer);
+                notifyUnreadChat();
+            }
+        }
+
+        function joinRoomByCode() {
+            const rawCode = document.getElementById('input-join-code').value.trim().toUpperCase();
+            if (!rawCode) {
+                showToast('Enter a valid Room ID (e.g., AURA-XXXX).', 'error');
+                return;
+            }
+
+            const ownedMatch = appState.rooms.find(r => r.id.toUpperCase() === rawCode && r.ownerId === appState.user.id);
+            if (ownedMatch) {
+                hostExistingRoom(ownedMatch.id);
+                return;
+            }
+
+            const discovered = appState.discoveredPublicRooms[rawCode];
+            const visibility = discovered ? discovered.visibility : 'unknown';
+            initiateJoinRemoteRoom(rawCode, visibility);
+        }
+
+        function initiateJoinRemoteRoom(roomId, knownVisibility = 'unknown') {
+            appState.pendingJoinRoomId = roomId.toUpperCase();
+            appState.pendingJoinPasscode = '';
+
+            if (knownVisibility === 'private') {
+                document.getElementById('prompt-room-passcode').value = '';
+                document.getElementById('modal-passcode-prompt').classList.remove('hidden');
+            } else {
+                connectToHostPeer(appState.pendingJoinRoomId, '');
+            }
+        }
+
+        function closePasscodePrompt() {
+            document.getElementById('modal-passcode-prompt').classList.add('hidden');
+        }
+
+        function submitPasscodePrompt() {
+            const pass = document.getElementById('prompt-room-passcode').value;
+            closePasscodePrompt();
+            if (appState.pendingJoinRoomId) {
+                connectToHostPeer(appState.pendingJoinRoomId, pass);
+            }
+        }
+
+        async function connectToHostPeer(hostRoomId, passcode) {
+            destroyPeerInstance();
+            appState.sessionEventLogs = [];
+            appState.prevPeerByteCounters = {};
+            logSessionEvent(`Connecting to host Room ID: ${hostRoomId}`);
+            showToast(`Connecting to ${hostRoomId}...`, 'info');
+
+            const peer = new Peer(undefined, { debug: 1 });
+            appState.peer = peer;
+            appState.isHost = false;
+
+            peer.on('open', (myId) => {
+                logSessionEvent(`Signaling connected with client Peer ID: ${myId}`);
+                const conn = peer.connect(hostRoomId, { reliable: true });
+
+                conn.on('open', () => {
+                    logSessionEvent(`Data channel opened to host ${hostRoomId}. Sending JOIN_REQUEST.`);
+                    conn.send({
+                        type: 'JOIN_REQUEST',
+                        passcode: passcode,
+                        profile: getSelfParticipantObject()
+                    });
+                });
+
+                conn.on('data', async (data) => {
+                    if (data.type === 'JOIN_REJECTED') {
+                        logSessionEvent(`Join rejected by host: ${data.reason}`);
+                        showToast(data.reason || 'Connection rejected by host.', 'error');
+                        if (data.reason && data.reason.toLowerCase().includes('passcode')) {
+                            appState.pendingJoinRoomId = hostRoomId;
+                            document.getElementById('prompt-room-passcode').value = '';
+                            document.getElementById('modal-passcode-prompt').classList.remove('hidden');
+                        }
+                        destroyPeerInstance();
+                        return;
+                    }
+
+                    if (data.type === 'JOIN_ACCEPTED') {
+                        logSessionEvent(`Join accepted by host for room "${data.room.name}"`);
+                        appState.activeRoom = data.room;
+                        appState.isMicMuted = false;
+                        appState.isCamOff = data.room.mode === 'voice';
+                        appState.chatMessages = [];
+                        appState.unreadChatCount = 0;
+                        appState.dataConnections[hostRoomId] = conn;
+
+                        appState.participants[hostRoomId] = {
+                            ...data.hostProfile,
+                            peerId: hostRoomId,
+                            isHost: true
+                        };
+                        if (data.existingParticipants) {
+                            Object.entries(data.existingParticipants).forEach(([pid, pObj]) => {
+                                if (pid !== peer.id) {
+                                    appState.participants[pid] = pObj;
+                                }
+                            });
+                        }
+
+                        await acquireScreenWakeLock();
+                        await initLocalMedia(data.room.mode === 'video');
+
+                        showCallScreenUI();
+                        addSystemChatMessage(`Connected to "${data.room.name}". Wake Lock active.`);
+
+                        const streamToSend = appState.localStream || createSilentDummyStream();
+                        logSessionEvent(`Initiating WebRTC media call to host ${hostRoomId}`);
+                        const call = peer.call(hostRoomId, streamToSend);
+                        appState.mediaCalls[hostRoomId] = call;
+
+                        call.on('stream', (remoteStream) => {
+                            logSessionEvent(`Received remote media stream from host (${remoteStream.getTracks().length} tracks)`);
+                            appState.remoteStreams[hostRoomId] = remoteStream;
+                            renderParticipantsGrid();
+                        });
+
+                        call.on('close', () => {
+                            logSessionEvent(`Media call closed by host ${hostRoomId}`);
+                            showToast('Host ended the call.', 'info');
+                            leaveRoom();
+                        });
+
+                        conn.send({
+                            type: 'PEER_STATE_UPDATE',
+                            participant: getSelfParticipantObject()
+                        });
+                    }
+
+                    if (data.type === 'ROOM_LOCK_CHANGED') {
+                        if (appState.activeRoom) {
+                            appState.activeRoom.isLocked = data.isLocked;
+                            updateCallHeaderUI();
+                            addSystemChatMessage(data.isLocked ? 'Host locked the room.' : 'Host unlocked the room.');
+                        }
+                    }
+
+                    if (data.type === 'PEER_STATE_UPDATE') {
+                        if (data.participant && data.participant.peerId !== peer.id) {
+                            appState.participants[data.participant.peerId] = data.participant;
+                            renderParticipantsGrid();
+                        }
+                    }
+
+                    if (data.type === 'CHAT_MESSAGE' || data.type === 'chat') {
+                        const chatPayload = data.message || data;
+                        appState.chatMessages.push(chatPayload);
+                        renderChatMessages();
+                        notifyUnreadChat();
+                    }
+
+                    if (data.type === 'KICKED') {
+                        logSessionEvent('Removed from room by host');
+                        showToast('You were removed from the room by the host.', 'error');
+                        leaveRoom();
+                    }
+                });
+
+                conn.on('close', () => {
+                    logSessionEvent(`Data connection closed with host ${hostRoomId}`);
+                    if (appState.activeRoom) {
+                        showToast('Disconnected from room host.', 'info');
+                        leaveRoom();
+                    }
+                });
+            });
+
+            peer.on('error', (err) => {
+                logSessionEvent(`PeerJS client error: ${err.type}`);
+                console.error('Client Peer Error:', err);
+                if (err.type === 'peer-unavailable') {
+                    showToast(`Room "${hostRoomId}" is offline or does not exist.`, 'error');
+                } else {
+                    showToast(`Connection error: ${err.type}`, 'error');
+                }
+            });
+        }
+
+        function handlePeerDisconnected(peerId) {
+            const p = appState.participants[peerId];
+            if (p) {
+                addSystemChatMessage(`${p.name} left the call.`);
+                delete appState.participants[peerId];
+            }
+            delete appState.dataConnections[peerId];
+            delete appState.mediaCalls[peerId];
+            delete appState.remoteStreams[peerId];
+            renderParticipantsGrid();
+        }
+
+        function broadcastToConnectedPeers(payload, excludePeerId = null) {
+            Object.entries(appState.dataConnections).forEach(([pid, conn]) => {
+                if (pid !== excludePeerId && conn && conn.open) {
+                    try { conn.send(payload); } catch (e) {}
+                }
+            });
+        }
+
+        // ==================== LOCAL MEDIA & SILENT FALLBACK STREAM ====================
+        async function initLocalMedia(wantVideo) {
+            try {
+                appState.localStream = await navigator.mediaDevices.getUserMedia({
+                    audio: true,
+                    video: wantVideo ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false
+                });
+                const trackSummary = appState.localStream.getTracks().map(t => `${t.kind}:${t.label || 'default'}`).join(', ');
+                logSessionEvent(`Acquired local media tracks [${trackSummary}]`);
+                startVoiceActivityDetection(appState.localStream);
+            } catch (err) {
+                logSessionEvent(`Local camera/mic access unavailable (${err.name}): fallback mode engaged`);
+                console.warn('Camera/Mic access unavailable, using fallback:', err);
+                appState.localStream = null;
+                appState.isCamOff = true;
+                showToast('No camera/mic detected — joined in listen/avatar mode.', 'info');
+            }
+        }
+
+        function createSilentDummyStream() {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const dst = ctx.createMediaStreamDestination();
+            return dst.stream;
+        }
+
+        function startVoiceActivityDetection(stream) {
+            try {
+                if (!stream || stream.getAudioTracks().length === 0) return;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                appState.audioContext = new AudioCtx();
+                const source = appState.audioContext.createMediaStreamSource(stream);
+                const analyser = appState.audioContext.createAnalyser();
+                analyser.fftSize = 256;
+                source.connect(analyser);
+
+                const dataArray = new Uint8Array(analyser.frequencyBinCount);
+                appState.analyserInterval = setInterval(() => {
+                    if (appState.isMicMuted) {
+                        setLocalSpeakingState(false);
+                        return;
+                    }
+                    analyser.getByteFrequencyData(dataArray);
+                    let sum = 0;
+                    for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+                    const avg = sum / dataArray.length;
+                    setLocalSpeakingState(avg > 18);
+                }, 130);
+            } catch (e) {}
+        }
+
+        function setLocalSpeakingState(speaking) {
+            if (appState.isSpeaking === speaking) return;
+            appState.isSpeaking = speaking;
+            const selfTile = document.getElementById('tile-self');
+            if (selfTile) {
+                if (speaking) selfTile.classList.add('speaking-ring');
+                else selfTile.classList.remove('speaking-ring');
+            }
+            syncSelfStateToPeers();
+        }
+
+        function getSelfParticipantObject() {
+            return {
+                peerId: appState.peer ? appState.peer.id : appState.user.id,
+                name: appState.user.name,
+                tagline: appState.user.tagline,
+                avatarData: appState.user.avatarData,
+                isHost: appState.isHost,
+                isMuted: appState.isMicMuted,
+                isCamOff: appState.isCamOff && !appState.isScreenSharing,
+                isScreenSharing: appState.isScreenSharing,
+                isSpeaking: appState.isSpeaking
+            };
+        }
+
+        function syncSelfStateToPeers() {
+            if (!appState.activeRoom) return;
+            broadcastToConnectedPeers({
+                type: 'PEER_STATE_UPDATE',
+                participant: getSelfParticipantObject()
+            });
+        }
+
+        // ==================== SCREEN WAKE LOCK API (DEVICE NEVER SLEEPS) ====================
+        async function acquireScreenWakeLock() {
+            updateWakeLockUI(true);
+
+            if ('wakeLock' in navigator) {
+                try {
+                    appState.wakeLockSentinel = await navigator.wakeLock.request('screen');
+                    logSessionEvent('Screen Wake Lock API acquired (screen sleep disabled)');
+                    appState.wakeLockSentinel.addEventListener('release', () => {
+                        logSessionEvent('Screen Wake Lock sentinel released');
+                    });
+                    return;
+                } catch (err) {
+                    logSessionEvent(`Wake Lock API unavailable (${err.name}), engaging silent video fallback`);
+                }
+            }
+
+            try {
+                const video = document.getElementById('wakelock-fallback-video');
+                const canvas = document.createElement('canvas');
+                canvas.width = 2;
+                canvas.height = 2;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, 2, 2);
+                video.srcObject = canvas.captureStream(1);
+                video.play().catch(() => {});
+            } catch (e) {}
+        }
+
+        async function releaseScreenWakeLock() {
+            if (appState.wakeLockSentinel) {
+                try { await appState.wakeLockSentinel.release(); } catch (e) {}
+                appState.wakeLockSentinel = null;
+            }
+            const video = document.getElementById('wakelock-fallback-video');
+            if (video && video.srcObject) {
+                video.pause();
+                video.srcObject = null;
+            }
+            updateWakeLockUI(false);
+        }
+
+        function setupWakeLockVisibilityListener() {
+            document.addEventListener('visibilitychange', async () => {
+                if (document.visibilityState === 'visible' && appState.activeRoom) {
+                    await acquireScreenWakeLock();
+                }
+            });
+        }
+
+        function updateWakeLockUI(active) {
+            const badge = document.getElementById('wake-lock-badge');
+            if (!badge) return;
+            if (active) badge.classList.remove('hidden');
+            else badge.classList.add('hidden');
+        }
+
+        // ==================== CALL SCREEN UI & MEDIA TOGGLES ====================
+        function showCallScreenUI() {
+            document.getElementById('screen-lobby').classList.add('hidden');
+            document.getElementById('screen-call').classList.remove('hidden');
+            updateCallHeaderUI();
+            updateMediaControlButtons();
+            updateUnreadChatBadge();
+            renderParticipantsGrid();
+            renderChatMessages();
+            lucide.createIcons();
+        }
+
+        async function leaveRoom() {
+            closeDiagnosticsModal();
+            destroyPeerInstance();
+
+            if (appState.screenStream) {
+                appState.screenStream.getTracks().forEach(t => t.stop());
+                appState.screenStream = null;
+            }
+            appState.isScreenSharing = false;
+
+            if (appState.localStream) {
+                appState.localStream.getTracks().forEach(t => t.stop());
+                appState.localStream = null;
+            }
+            if (appState.analyserInterval) {
+                clearInterval(appState.analyserInterval);
+                appState.analyserInterval = null;
+            }
+            if (appState.audioContext) {
+                appState.audioContext.close().catch(() => {});
+                appState.audioContext = null;
+            }
+
+            await releaseScreenWakeLock();
+
+            appState.activeRoom = null;
+            appState.isHost = false;
+            broadcastLocalDiscovery();
+
+            document.getElementById('screen-call').classList.add('hidden');
+            document.getElementById('screen-lobby').classList.remove('hidden');
+            renderRoomsGrid();
+        }
+
+        function toggleMic() {
+            appState.isMicMuted = !appState.isMicMuted;
+            if (appState.localStream) {
+                appState.localStream.getAudioTracks().forEach(t => t.enabled = !appState.isMicMuted);
+            }
+            logSessionEvent(appState.isMicMuted ? 'Microphone muted' : 'Microphone unmuted');
+            if (appState.isMicMuted) setLocalSpeakingState(false);
+            updateMediaControlButtons();
+            renderParticipantsGrid();
+            syncSelfStateToPeers();
+        }
+
+        async function toggleCamera() {
+            if (appState.isScreenSharing) {
+                await stopScreenShare(false);
+            }
+            appState.isCamOff = !appState.isCamOff;
+
+            if (!appState.isCamOff) {
+                if (!appState.localStream || appState.localStream.getVideoTracks().length === 0) {
+                    try {
+                        const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                        const videoTrack = camStream.getVideoTracks()[0];
+                        if (!appState.localStream) {
+                            appState.localStream = camStream;
+                        } else {
+                            appState.localStream.addTrack(videoTrack);
+                        }
+                        replaceOutgoingVideoTrack(videoTrack);
+                    } catch (e) {
+                        appState.isCamOff = true;
+                        showToast('Camera unavailable or permission denied.', 'error');
+                    }
+                } else {
+                    const existingTrack = appState.localStream.getVideoTracks()[0];
+                    existingTrack.enabled = true;
+                    replaceOutgoingVideoTrack(existingTrack);
+                }
+            } else if (appState.localStream) {
+                appState.localStream.getVideoTracks().forEach(t => t.enabled = false);
+            }
+
+            logSessionEvent(appState.isCamOff ? 'Camera stopped' : 'Camera started');
+            updateMediaControlButtons();
+            renderParticipantsGrid();
+            syncSelfStateToPeers();
+        }
+
+        async function toggleScreenShare() {
+            if (appState.isScreenSharing) {
+                await stopScreenShare(true);
+                return;
+            }
+
+            try {
+                const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+                const screenTrack = screenStream.getVideoTracks()[0];
+                appState.screenStream = screenStream;
+                appState.isScreenSharing = true;
+
+                screenTrack.onended = () => {
+                    stopScreenShare(true);
+                };
+
+                replaceOutgoingVideoTrack(screenTrack);
+                logSessionEvent(`Screen sharing started (${screenTrack.label || 'Display'})`);
+                updateMediaControlButtons();
+                renderParticipantsGrid();
+                syncSelfStateToPeers();
+                showToast('Screen sharing started.', 'info');
+            } catch (err) {
+                showToast('Screen share cancelled or unavailable.', 'info');
+            }
+        }
+
+        async function stopScreenShare(restoreCam = true) {
+            if (appState.screenStream) {
+                appState.screenStream.getTracks().forEach(t => t.stop());
+                appState.screenStream = null;
+            }
+            appState.isScreenSharing = false;
+            logSessionEvent('Screen sharing stopped');
+
+            if (restoreCam && !appState.isCamOff && appState.localStream && appState.localStream.getVideoTracks().length > 0) {
+                const camTrack = appState.localStream.getVideoTracks()[0];
+                camTrack.enabled = true;
+                replaceOutgoingVideoTrack(camTrack);
+            }
+
+            updateMediaControlButtons();
+            renderParticipantsGrid();
+            syncSelfStateToPeers();
+        }
+
+        function replaceOutgoingVideoTrack(newVideoTrack) {
+            Object.values(appState.mediaCalls).forEach(call => {
+                const sender = call.peerConnection?.getSenders().find(s => s.track && s.track.kind === 'video');
+                if (sender) {
+                    sender.replaceTrack(newVideoTrack).catch(() => {});
+                }
+            });
+        }
+
+        function updateMediaControlButtons() {
+            const micIcon = document.getElementById('icon-mic');
+            const micLabel = document.getElementById('label-mic');
+            const micBtn = document.getElementById('btn-toggle-mic');
+
+            if (appState.isMicMuted) {
+                micIcon.setAttribute('data-lucide', 'mic-off');
+                micLabel.textContent = 'Unmute';
+                micBtn.className = 'px-4 py-3 rounded-2xl bg-mono-white text-mono-black border border-mono-white font-bold text-xs flex items-center gap-2 transition cursor-pointer';
+            } else {
+                micIcon.setAttribute('data-lucide', 'mic');
+                micLabel.textContent = 'Mute';
+                micBtn.className = 'px-4 py-3 rounded-2xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-mono-white font-medium text-xs flex items-center gap-2 transition cursor-pointer';
+            }
+
+            const camIcon = document.getElementById('icon-cam');
+            const camLabel = document.getElementById('label-cam');
+            const camBtn = document.getElementById('btn-toggle-cam');
+
+            if (appState.isCamOff) {
+                camIcon.setAttribute('data-lucide', 'video-off');
+                camLabel.textContent = 'Start Video';
+                camBtn.className = 'px-4 py-3 rounded-2xl bg-mono-white text-mono-black border border-mono-white font-bold text-xs flex items-center gap-2 transition cursor-pointer';
+            } else {
+                camIcon.setAttribute('data-lucide', 'video');
+                camLabel.textContent = 'Stop Video';
+                camBtn.className = 'px-4 py-3 rounded-2xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-mono-white font-medium text-xs flex items-center gap-2 transition cursor-pointer';
+            }
+
+            const scrIcon = document.getElementById('icon-screen');
+            const scrLabel = document.getElementById('label-screen');
+            const scrBtn = document.getElementById('btn-toggle-screen');
+
+            if (appState.isScreenSharing) {
+                scrIcon.setAttribute('data-lucide', 'monitor-off');
+                scrLabel.textContent = 'Stop Share';
+                scrBtn.className = 'px-4 py-3 rounded-2xl bg-mono-white text-mono-black border border-mono-white font-bold text-xs flex items-center gap-2 transition cursor-pointer';
+            } else {
+                scrIcon.setAttribute('data-lucide', 'monitor-up');
+                scrLabel.textContent = 'Share Screen';
+                scrBtn.className = 'px-4 py-3 rounded-2xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-mono-white font-medium text-xs flex items-center gap-2 transition cursor-pointer';
+            }
+
+            lucide.createIcons();
+        }
+
+        // ==================== HOST ROOM LOCKING & VISIBILITY IN CALL ====================
+        function updateCallHeaderUI() {
+            const room = appState.activeRoom;
+            if (!room) return;
+
+            document.getElementById('call-room-title').textContent = room.name;
+            document.getElementById('call-room-id').textContent = room.id;
+            document.getElementById('call-visibility-badge').textContent = room.visibility.toUpperCase();
+            document.getElementById('call-mode-icon').setAttribute('data-lucide', room.mode === 'video' ? 'video' : 'mic');
+
+            const lockBadge = document.getElementById('call-lock-badge');
+            if (room.isLocked) lockBadge.classList.remove('hidden');
+            else lockBadge.classList.add('hidden');
+
+            const quickLockBtn = document.getElementById('btn-call-quick-lock');
+            const settingsBtn = document.getElementById('btn-call-owner-settings');
+
+            if (appState.isHost) {
+                quickLockBtn.classList.remove('hidden');
+                settingsBtn.classList.remove('hidden');
+                const lockIcon = document.getElementById('icon-call-quick-lock');
+                const lockText = document.getElementById('text-call-quick-lock');
+                if (room.isLocked) {
+                    lockIcon.setAttribute('data-lucide', 'lock');
+                    lockText.textContent = 'Unlock Room';
+                    quickLockBtn.className = 'px-3 py-1.5 rounded-xl bg-mono-white text-mono-black border border-mono-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer';
+                } else {
+                    lockIcon.setAttribute('data-lucide', 'unlock');
+                    lockText.textContent = 'Lock Room';
+                    quickLockBtn.className = 'px-3 py-1.5 rounded-xl bg-mono-surface hover:bg-mono-elevated border border-mono-borderStrong text-xs font-semibold text-mono-white flex items-center gap-1.5 transition cursor-pointer';
+                }
+            } else {
+                quickLockBtn.classList.add('hidden');
+                settingsBtn.classList.add('hidden');
+            }
+
+            lucide.createIcons();
+        }
+
+        function toggleCurrentRoomLock() {
+            if (!appState.isHost || !appState.activeRoom) return;
+            appState.activeRoom.isLocked = !appState.activeRoom.isLocked;
+
+            const savedIdx = appState.rooms.findIndex(r => r.id === appState.activeRoom.id);
+            if (savedIdx >= 0) {
+                appState.rooms[savedIdx].isLocked = appState.activeRoom.isLocked;
+                saveRoomsToStorage();
+            }
+
+            updateCallHeaderUI();
+            broadcastToConnectedPeers({
+                type: 'ROOM_LOCK_CHANGED',
+                isLocked: appState.activeRoom.isLocked
+            });
+            logSessionEvent(appState.activeRoom.isLocked ? 'Host locked the room' : 'Host unlocked the room');
+            addSystemChatMessage(appState.activeRoom.isLocked ? 'Host locked the room.' : 'Host unlocked the room.');
+            showToast(appState.activeRoom.isLocked ? 'Room securely locked.' : 'Room unlocked.', 'info');
+        }
+
+        function openRoomSettingsModal() {
+            if (!appState.isHost || !appState.activeRoom) return;
+            document.getElementById('modal-select-visibility').value = appState.activeRoom.visibility;
+            document.getElementById('modal-input-passcode').value = appState.activeRoom.passcode || '';
+            const passBox = document.getElementById('modal-passcode-box');
+            if (appState.activeRoom.visibility === 'private') passBox.classList.remove('hidden');
+            else passBox.classList.add('hidden');
+
+            document.getElementById('modal-room-settings').classList.remove('hidden');
+        }
+
+        function closeRoomSettingsModal() {
+            document.getElementById('modal-room-settings').classList.add('hidden');
+        }
+
+        function changeRoomVisibilityLive(newVis) {
+            if (!appState.isHost || !appState.activeRoom) return;
+            appState.activeRoom.visibility = newVis;
+            const passBox = document.getElementById('modal-passcode-box');
+            if (newVis === 'private') {
+                passBox.classList.remove('hidden');
+                if (!appState.activeRoom.passcode) appState.activeRoom.passcode = '0000';
+                document.getElementById('modal-input-passcode').value = appState.activeRoom.passcode;
+            } else {
+                passBox.classList.add('hidden');
+            }
+            saveRoomsToStorage();
+            updateCallHeaderUI();
+        }
+
+        function updateRoomPasscodeLive() {
+            if (!appState.isHost || !appState.activeRoom) return;
+            const val = document.getElementById('modal-input-passcode').value.trim();
+            if (!val) {
+                showToast('Passcode cannot be empty.', 'error');
+                return;
+            }
+            appState.activeRoom.passcode = val;
+            saveRoomsToStorage();
+            showToast('Passcode updated.', 'success');
+        }
+
+        function kickRemotePeer(peerId) {
+            if (!appState.isHost) return;
+            const conn = appState.dataConnections[peerId];
+            if (conn && conn.open) {
+                conn.send({ type: 'KICKED' });
+                setTimeout(() => conn.close(), 200);
+            }
+            handlePeerDisconnected(peerId);
+            showToast('Participant removed.', 'info');
+        }
+
+        // ==================== INVITE LINK COPY ====================
+        function copyInviteLink() {
+            if (!appState.activeRoom) return;
+            copySpecificRoomInvite(appState.activeRoom.id);
+        }
+
+        function copySpecificRoomInvite(roomId) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('room', roomId);
+            const inviteText = url.toString();
+
+            const temp = document.createElement('input');
+            temp.value = inviteText;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+
+            showToast(`Copied invite link for ${roomId}`, 'success');
+        }
+
+        // ==================== PARTICIPANTS GRID RENDERING ====================
+        function renderParticipantsGrid() {
+            const grid = document.getElementById('participants-grid');
+            if (!appState.activeRoom) return;
+
+            const remoteList = Object.values(appState.participants);
+            const totalCount = 1 + remoteList.length;
+
+            if (totalCount === 1) {
+                grid.className = 'w-full max-w-2xl grid grid-cols-1 gap-4';
+            } else if (totalCount === 2) {
+                grid.className = 'w-full max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-4';
+            } else {
+                grid.className = 'w-full max-w-6xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4';
+            }
+
+            const selfObj = getSelfParticipantObject();
+            const hasLocalVideo = appState.isScreenSharing || (!appState.isCamOff && appState.localStream && appState.localStream.getVideoTracks().length > 0);
+
+            let html = `
+                <div id="tile-self" class="relative aspect-video bg-mono-base border border-mono-borderStrong rounded-3xl overflow-hidden flex flex-col items-center justify-center p-4 ${selfObj.isSpeaking ? 'speaking-ring' : ''}">
+                    ${hasLocalVideo ? `
+                        <video id="video-self" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover ${appState.isScreenSharing ? '' : 'video-mirror'}"></video>
+                    ` : `
+                        <div class="flex flex-col items-center text-center z-10">
+                            <div id="avatar-tile-self" class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-mono-surface border border-mono-borderStrong flex items-center justify-center text-2xl font-bold text-mono-white mb-3 overflow-hidden"></div>
+                            ${selfObj.tagline ? `<p class="text-xs text-mono-subtle max-w-[240px] truncate px-3 py-1 rounded-full bg-mono-surface border border-mono-border">${escapeHtml(selfObj.tagline)}</p>` : ''}
+                        </div>
+                    `}
+                    <div class="absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+                        <div class="px-3 py-1.5 rounded-xl bg-black/80 backdrop-blur-md border border-mono-borderStrong flex items-center gap-2 max-w-[80%]">
+                            ${selfObj.isHost ? `<span class="font-mono text-[9px] px-1.5 py-0.5 rounded bg-mono-white text-mono-black font-bold">HOST</span>` : ''}
+                            <span class="text-xs font-semibold text-mono-white truncate">${escapeHtml(selfObj.name)} (You)</span>
+                        </div>
+                        <div class="p-2 rounded-xl ${selfObj.isMuted ? 'bg-mono-white text-mono-black' : 'bg-black/80 text-mono-white'} border border-mono-borderStrong">
+                            <i data-lucide="${selfObj.isMuted ? 'mic-off' : 'mic'}" class="w-3.5 h-3.5"></i>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            remoteList.forEach(p => {
+                const stream = appState.remoteStreams[p.peerId];
+                const hasRemoteVideo = !p.isCamOff && stream && stream.getVideoTracks().length > 0;
+
+                html += `
+                    <div id="tile-${p.peerId}" class="relative aspect-video bg-mono-base border border-mono-borderStrong rounded-3xl overflow-hidden flex flex-col items-center justify-center p-4 ${p.isSpeaking ? 'speaking-ring' : ''}">
+                        ${hasRemoteVideo ? `
+                            <video id="video-${p.peerId}" autoplay playsinline class="absolute inset-0 w-full h-full object-cover"></video>
+                        ` : `
+                            <div class="flex flex-col items-center text-center z-10">
+                                <div id="avatar-tile-${p.peerId}" class="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-mono-surface border border-mono-borderStrong flex items-center justify-center text-2xl font-bold text-mono-white mb-3 overflow-hidden"></div>
+                                ${p.tagline ? `<p class="text-xs text-mono-subtle max-w-[240px] truncate px-3 py-1 rounded-full bg-mono-surface border border-mono-border">${escapeHtml(p.tagline)}</p>` : ''}
+                            </div>
+                        `}
+
+                        ${!hasRemoteVideo && stream ? `<audio id="audio-${p.peerId}" autoplay playsinline></audio>` : ''}
+
+                        ${appState.isHost ? `
+                            <button onclick="kickRemotePeer('${p.peerId}')" class="absolute top-3 right-3 z-20 p-2 rounded-xl bg-black/80 hover:bg-mono-white text-mono-white hover:text-mono-black border border-mono-borderStrong transition cursor-pointer" title="Remove Participant">
+                                <i data-lucide="user-x" class="w-3.5 h-3.5"></i>
+                            </button>
+                        ` : ''}
+
+                        <div class="absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
+                            <div class="px-3 py-1.5 rounded-xl bg-black/80 backdrop-blur-md border border-mono-borderStrong flex items-center gap-2 max-w-[80%]">
+                                ${p.isHost ? `<span class="font-mono text-[9px] px-1.5 py-0.5 rounded bg-mono-white text-mono-black font-bold">HOST</span>` : ''}
+                                <span class="text-xs font-semibold text-mono-white truncate">${escapeHtml(p.name)}</span>
+                            </div>
+                            <div class="p-2 rounded-xl ${p.isMuted ? 'bg-mono-white text-mono-black' : 'bg-black/80 text-mono-white'} border border-mono-borderStrong">
+                                <i data-lucide="${p.isMuted ? 'mic-off' : 'mic'}" class="w-3.5 h-3.5"></i>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+
+            grid.innerHTML = html;
+
+            renderAvatarElement(document.getElementById('avatar-tile-self'), selfObj);
+            const selfVid = document.getElementById('video-self');
+            if (selfVid) {
+                selfVid.srcObject = appState.isScreenSharing && appState.screenStream
+                    ? appState.screenStream
+                    : appState.localStream;
+            }
+
+            remoteList.forEach(p => {
+                renderAvatarElement(document.getElementById(`avatar-tile-${p.peerId}`), p);
+                const stream = appState.remoteStreams[p.peerId];
+                const remVid = document.getElementById(`video-${p.peerId}`);
+                const remAud = document.getElementById(`audio-${p.peerId}`);
+                if (remVid && stream) remVid.srcObject = stream;
+                if (remAud && stream) remAud.srcObject = stream;
+            });
+
+            lucide.createIcons();
+        }
+
+        // ==================== TEXT CHAT ====================
+        function toggleCallSidebar() {
+            const sidebar = document.getElementById('call-sidebar');
+            sidebar.classList.toggle('hidden');
+            if (!sidebar.classList.contains('hidden')) {
+                appState.unreadChatCount = 0;
+                updateUnreadChatBadge();
+            }
+        }
+
+        function notifyUnreadChat() {
+            const sidebar = document.getElementById('call-sidebar');
+            if (sidebar.classList.contains('hidden')) {
+                appState.unreadChatCount += 1;
+                updateUnreadChatBadge();
+            }
+        }
+
+        function updateUnreadChatBadge() {
+            const badge = document.getElementById('chat-unread-badge');
+            if (!badge) return;
+            if (appState.unreadChatCount > 0) {
+                badge.textContent = appState.unreadChatCount > 99 ? '99+' : String(appState.unreadChatCount);
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+        }
+
+        function sendChatMessage(event) {
+            event.preventDefault();
+            const input = document.getElementById('input-chat-message');
+            const text = input.value.trim();
+            if (!text || !appState.activeRoom) return;
+
+            const msg = {
+                id: 'msg_' + Date.now(),
+                senderId: appState.peer ? appState.peer.id : appState.user.id,
+                senderName: appState.user.name,
+                avatarData: appState.user.avatarData || '',
+                text: text,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            };
+
+            appState.chatMessages.push(msg);
+            renderChatMessages();
+            broadcastToConnectedPeers({ type: 'CHAT_MESSAGE', message: msg });
+            input.value = '';
+        }
+
+        function addSystemChatMessage(text) {
+            appState.chatMessages.push({
+                id: 'sys_' + Date.now(),
+                system: true,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                text: text
+            });
+            renderChatMessages();
+        }
+
+        function renderChatMessages() {
+            const container = document.getElementById('call-chat-messages');
+            const myId = appState.peer ? appState.peer.id : appState.user.id;
+
+            container.innerHTML = appState.chatMessages.map(m => {
+                if (m.system) {
+                    return `
+                        <div class="px-3 py-2 rounded-xl bg-mono-surface border border-mono-border font-mono text-[11px] text-mono-subtle text-center">
+                            ${escapeHtml(m.text)}
+                        </div>
+                    `;
+                }
+                const isMe = m.senderId === myId;
+                const peerInfo = isMe ? appState.user : (appState.participants[m.senderId] || {});
+                const avatarSrc = m.avatarData || peerInfo.avatarData || '';
+                const initials = (m.senderName || 'U').trim().slice(0, 2).toUpperCase();
+
+                const avatarHtml = avatarSrc
+                    ? `<img src="${avatarSrc}" alt="${escapeHtml(m.senderName)}" class="w-6 h-6 rounded-lg object-cover border border-mono-borderStrong shrink-0">`
+                    : `<div class="w-6 h-6 rounded-lg bg-mono-surface border border-mono-borderStrong flex items-center justify-center font-mono text-[10px] font-bold text-mono-white shrink-0">${escapeHtml(initials)}</div>`;
+
+                return `
+                    <div class="flex items-start gap-2 ${isMe ? 'flex-row-reverse' : 'flex-row'}">
+                        ${avatarHtml}
+                        <div class="flex flex-col ${isMe ? 'items-end' : 'items-start'} max-w-[82%]">
+                            <div class="flex items-center gap-1.5 mb-1 px-1">
+                                <span class="text-[11px] font-semibold text-mono-subtle">${escapeHtml(m.senderName)}</span>
+                                <span class="font-mono text-[10px] text-mono-muted">${m.timestamp}</span>
+                            </div>
+                            <div class="px-3.5 py-2 rounded-2xl break-words text-xs sm:text-sm ${isMe ? 'bg-mono-white text-mono-black font-medium rounded-tr-sm' : 'bg-mono-surface border border-mono-border text-mono-white rounded-tl-sm'}">
+                                ${escapeHtml(m.text)}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function exportChatTranscript() {
+            if (!appState.activeRoom || appState.chatMessages.length === 0) {
+                showToast('No chat messages to export yet.', 'info');
+                return;
+            }
+
+            const lines = [
+                `AURALINK ROOM CHAT TRANSCRIPT`,
+                `Room: ${appState.activeRoom.name} (${appState.activeRoom.id})`,
+                `Exported: ${new Date().toLocaleString()}`,
+                `----------------------------------------`,
+                ...appState.chatMessages.map(m => {
+                    if (m.system) return `[${m.timestamp || ''}] * ${m.text}`;
+                    return `[${m.timestamp}] ${m.senderName}: ${m.text}`;
+                })
+            ];
+
+            const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${appState.activeRoom.id.toLowerCase()}_chat.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Exported chat transcript (.txt).', 'success');
+        }
+
+        // ==================== TRANSPARENT CONNECTION & WEBRTC DIAGNOSTICS ====================
+        function logSessionEvent(message) {
+            const stamp = new Date().toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            appState.sessionEventLogs.push({ time: stamp, message });
+            if (appState.sessionEventLogs.length > 150) {
+                appState.sessionEventLogs.shift();
+            }
+            const logEl = document.getElementById('diag-event-logs');
+            if (logEl && !document.getElementById('modal-diagnostics').classList.contains('hidden')) {
+                renderDiagnosticsLogs();
+            }
+        }
+
+        function openDiagnosticsModal() {
+            if (!appState.activeRoom) return;
+            document.getElementById('modal-diagnostics').classList.remove('hidden');
+            lucide.createIcons();
+            refreshDiagnosticsTelemetry();
+
+            if (appState.diagnosticsInterval) clearInterval(appState.diagnosticsInterval);
+            appState.diagnosticsInterval = setInterval(refreshDiagnosticsTelemetry, 2000);
+        }
+
+        function closeDiagnosticsModal() {
+            document.getElementById('modal-diagnostics').classList.add('hidden');
+            if (appState.diagnosticsInterval) {
+                clearInterval(appState.diagnosticsInterval);
+                appState.diagnosticsInterval = null;
+            }
+        }
+
+        function clearDiagnosticsLogs() {
+            appState.sessionEventLogs = [];
+            renderDiagnosticsLogs();
+            showToast('Session event log cleared.', 'info');
+        }
+
+        function renderDiagnosticsLogs() {
+            const logEl = document.getElementById('diag-event-logs');
+            if (!logEl) return;
+            if (appState.sessionEventLogs.length === 0) {
+                logEl.innerHTML = `<div class="text-mono-muted">No session events recorded.</div>`;
+                return;
+            }
+            logEl.innerHTML = appState.sessionEventLogs.map(entry => `
+                <div class="leading-relaxed">
+                    <span class="text-mono-muted">[${entry.time}]</span>
+                    <span class="text-mono-white">${escapeHtml(entry.message)}</span>
+                </div>
+            `).join('');
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        async function refreshDiagnosticsTelemetry() {
+            if (!appState.activeRoom) return;
+
+            const room = appState.activeRoom;
+            const peerSignaling = appState.peer
+                ? (appState.peer.disconnected ? 'DISCONNECTED' : (appState.peer.open ? 'OPEN' : 'CONNECTING'))
+                : 'UNINITIALIZED';
+            const wakeLockState = appState.wakeLockSentinel ? 'ACTIVE (WakeLock API)' : 'ACTIVE (Video Fallback)';
+
+            const sigHtml = `
+                <div class="flex justify-between"><span class="text-mono-muted">Room ID:</span><span class="text-mono-white font-bold">${escapeHtml(room.id)}</span></div>
+                <div class="flex justify-between"><span class="text-mono-muted">Role:</span><span class="text-mono-white">${appState.isHost ? 'HOST' : 'PARTICIPANT'}</span></div>
+                <div class="flex justify-between"><span class="text-mono-muted">Visibility / Lock:</span><span class="text-mono-white uppercase">${room.visibility} / ${room.isLocked ? 'LOCKED' : 'OPEN'}</span></div>
+                <div class="flex justify-between"><span class="text-mono-muted">PeerJS Signaling:</span><span class="text-mono-white">${peerSignaling}</span></div>
+                <div class="flex justify-between"><span class="text-mono-muted">Local Peer ID:</span><span class="text-mono-white truncate max-w-[160px]">${escapeHtml(appState.peer?.id || 'N/A')}</span></div>
+                <div class="flex justify-between"><span class="text-mono-muted">Wake Lock Status:</span><span class="text-mono-white">${wakeLockState}</span></div>
+            `;
+            document.getElementById('diag-signaling-content').innerHTML = sigHtml;
+
+            const audioTrack = appState.localStream?.getAudioTracks()[0];
+            const videoTrack = appState.isScreenSharing
+                ? appState.screenStream?.getVideoTracks()[0]
+                : appState.localStream?.getVideoTracks()[0];
+            const vidSettings = videoTrack ? videoTrack.getSettings() : null;
+            const resText = vidSettings && vidSettings.width
+                ? `${vidSettings.width}x${vidSettings.height} @ ${Math.round(vidSettings.frameRate || 30)}fps`
+                : 'Disabled / None';
+
+            const mediaHtml = `
+                <div class="flex justify-between gap-2"><span class="text-mono-muted shrink-0">Audio Track:</span><span class="text-mono-white truncate">${escapeHtml(audioTrack ? `${audioTrack.label || 'Default Mic'} (${appState.isMicMuted ? 'Muted' : 'Live'})` : 'None')}</span></div>
+                <div class="flex justify-between gap-2"><span class="text-mono-muted shrink-0">Video Track:</span><span class="text-mono-white truncate">${escapeHtml(videoTrack ? `${videoTrack.label || 'Default Camera'} (${appState.isCamOff && !appState.isScreenSharing ? 'Off' : 'Live'})` : 'None')}</span></div>
+                <div class="flex justify-between"><span class="text-mono-muted">Resolution / FPS:</span><span class="text-mono-white">${resText}</span></div>
+                <div class="flex justify-between"><span class="text-mono-muted">Platform:</span><span class="text-mono-white truncate max-w-[170px]">${escapeHtml(navigator.platform || 'Web')}</span></div>
+                <div class="flex justify-between"><span class="text-mono-muted">Network Online:</span><span class="text-mono-white">${navigator.onLine ? 'ONLINE' : 'OFFLINE'}</span></div>
+            `;
+            document.getElementById('diag-media-content').innerHTML = mediaHtml;
+
+            const peerEntries = Object.entries(appState.mediaCalls);
+            const peersContainer = document.getElementById('diag-peers-content');
+            const peerTelemetryList = [];
+
+            if (peerEntries.length === 0) {
+                peersContainer.innerHTML = `<div class="font-mono text-[11px] text-mono-muted py-2">No active peer media connections yet.</div>`;
+            } else {
+                const cardsHtml = await Promise.all(peerEntries.map(async ([peerId, call]) => {
+                    const pMeta = appState.participants[peerId] || { name: peerId };
+                    const pc = call.peerConnection;
+                    const stats = await collectPeerConnectionStats(peerId, pc);
+                    peerTelemetryList.push({ peerId, name: pMeta.name, ...stats });
+
+                    return `
+                        <div class="p-3.5 rounded-xl bg-mono-black border border-mono-border space-y-2 font-mono text-[11px]">
+                            <div class="flex items-center justify-between border-b border-mono-border pb-1.5">
+                                <span class="font-bold text-mono-white">${escapeHtml(pMeta.name)} <span class="text-mono-muted font-normal">(${escapeHtml(peerId)})</span></span>
+                                <span class="px-2 py-0.5 rounded bg-mono-surface border border-mono-borderStrong text-[10px] uppercase text-mono-white">ICE: ${stats.iceState}</span>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                                <div>
+                                    <div class="text-[10px] text-mono-muted">RTT Latency</div>
+                                    <div class="text-mono-white font-semibold">${stats.rttMs !== null ? stats.rttMs + ' ms' : 'N/A'}</div>
+                                </div>
+                                <div>
+                                    <div class="text-[10px] text-mono-muted">Inbound Bitrate</div>
+                                    <div class="text-mono-white font-semibold">${stats.inboundKbps} kbps</div>
+                                </div>
+                                <div>
+                                    <div class="text-[10px] text-mono-muted">Outbound Bitrate</div>
+                                    <div class="text-mono-white font-semibold">${stats.outboundKbps} kbps</div>
+                                </div>
+                                <div>
+                                    <div class="text-[10px] text-mono-muted">Packets Lost</div>
+                                    <div class="text-mono-white font-semibold">${stats.packetsLost}</div>
+                                </div>
+                            </div>
+                            <div class="text-[10px] text-mono-subtle pt-1 border-t border-mono-border/60">
+                                Codecs: <span class="text-mono-white">${escapeHtml(stats.codecs.join(', ') || 'Negotiating...')}</span>
+                            </div>
+                        </div>
+                    `;
+                }));
+                peersContainer.innerHTML = cardsHtml.join('');
+            }
+
+            renderDiagnosticsLogs();
+
+            appState.latestDiagnosticsSnapshot = {
+                timestamp: new Date().toISOString(),
+                room: { id: room.id, name: room.name, visibility: room.visibility, isLocked: room.isLocked },
+                signaling: peerSignaling,
+                wakeLock: wakeLockState,
+                localMedia: {
+                    audio: audioTrack ? audioTrack.label : null,
+                    video: videoTrack ? videoTrack.label : null,
+                    resolution: resText
+                },
+                peers: peerTelemetryList
+            };
+        }
+
+        async function collectPeerConnectionStats(peerId, pc) {
+            const result = {
+                iceState: pc ? pc.iceConnectionState : 'unknown',
+                rttMs: null,
+                inboundKbps: 0,
+                outboundKbps: 0,
+                packetsLost: 0,
+                codecs: []
+            };
+
+            if (!pc || typeof pc.getStats !== 'function') return result;
+
+            try {
+                const report = await pc.getStats();
+                const now = Date.now();
+                const prev = appState.prevPeerByteCounters[peerId] || { bytesReceived: 0, bytesSent: 0, timestamp: now };
+                let totalBytesReceived = 0;
+                let totalBytesSent = 0;
+                const codecSet = new Set();
+
+                report.forEach(stat => {
+                    if (stat.type === 'candidate-pair' && stat.state === 'succeeded' && typeof stat.currentRoundTripTime === 'number') {
+                        result.rttMs = Math.round(stat.currentRoundTripTime * 1000);
+                    }
+                    if (stat.type === 'inbound-rtp') {
+                        totalBytesReceived += stat.bytesReceived || 0;
+                        result.packetsLost += stat.packetsLost || 0;
+                    }
+                    if (stat.type === 'outbound-rtp') {
+                        totalBytesSent += stat.bytesSent || 0;
+                    }
+                    if (stat.type === 'codec' && stat.mimeType) {
+                        const shortCodec = stat.mimeType.split('/')[1]?.toUpperCase();
+                        if (shortCodec && !['RTX', 'RED', 'ULPFEC', 'CN', 'TELEPHONE-EVENT'].includes(shortCodec)) {
+                            codecSet.add(shortCodec);
+                        }
+                    }
+                });
+
+                const elapsedSec = Math.max((now - prev.timestamp) / 1000, 0.5);
+                if (prev.bytesReceived > 0 && totalBytesReceived >= prev.bytesReceived) {
+                    result.inboundKbps = Math.round(((totalBytesReceived - prev.bytesReceived) * 8) / 1000 / elapsedSec);
+                }
+                if (prev.bytesSent > 0 && totalBytesSent >= prev.bytesSent) {
+                    result.outboundKbps = Math.round(((totalBytesSent - prev.bytesSent) * 8) / 1000 / elapsedSec);
+                }
+
+                appState.prevPeerByteCounters[peerId] = {
+                    bytesReceived: totalBytesReceived,
+                    bytesSent: totalBytesSent,
+                    timestamp: now
+                };
+                result.codecs = Array.from(codecSet);
+            } catch (e) {}
+
+            return result;
+        }
+
+        function copyDiagnosticsTelemetry() {
+            if (!appState.latestDiagnosticsSnapshot) return;
+            const text = JSON.stringify(appState.latestDiagnosticsSnapshot, null, 2);
+            const temp = document.createElement('textarea');
+            temp.value = text;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            showToast('Copied WebRTC diagnostics telemetry to clipboard.', 'success');
+        }
+
+        // ==================== LOCAL TAB DISCOVERY (BROADCAST CHANNEL) ====================
+        function broadcastLocalDiscovery() {
+            try {
+                const myPublicRooms = appState.rooms.filter(r => r.ownerId === appState.user.id && r.visibility === 'public');
+                localBus.postMessage({
+                    type: 'DISCOVER_ROOMS',
+                    senderId: appState.user.id,
+                    rooms: myPublicRooms
+                });
+            } catch (e) {}
+        }
+
+        localBus.onmessage = (event) => {
+            const data = event.data;
+            if (!data || data.senderId === appState.user.id) return;
+
+            if (data.type === 'DISCOVER_ROOMS' && Array.isArray(data.rooms)) {
+                data.rooms.forEach(r => {
+                    appState.discoveredPublicRooms[r.id] = r;
+                });
+                if (!appState.activeRoom) renderRoomsGrid();
+            }
+        };
+
+        // ==================== UTILITIES ====================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const style = type === 'error'
+                ? 'bg-mono-white text-mono-black border-mono-white font-bold'
+                : 'bg-mono-surface text-mono-white border-mono-borderStrong font-medium';
+
+            toast.className = `pointer-events-auto px-4 py-3 rounded-2xl border shadow-2xl text-xs transition-all duration-300 ${style}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-x-4');
+                setTimeout(() => toast.remove(), 300);
+            }, 3400);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>
